@@ -43,12 +43,16 @@ const ns2PanelTemplates=[
 ];
 const ns2LevelTemplates=[
  ...ns2PanelTemplates,
+ ['0',['...####.','..##..##','.##....#','.##...##','.##...##','.##...##','##....#.','##...##.','##...##.','##..##..','.##.##..','..###...']],
  ['1',['..######','...#####','...#####','...####.','...####.','...####.','..#####.','..#####.','..####..','..###...','.###....','##......']],
+ ['2',['.####...','.#..##..','#....##.','.....##.','.....##.','....###.','....##..','...###..','...##...','..##....','.##....#','########']],
  ['3',['.####...','.....##.','.....##.','....###.','..####..','....###.','.....###','.....###','.....###','....###.','...###..','.##.....']],
  ['4',['....###.','...####.','..#.###.','..#.###.','.#..###.','....###.','########','....##..','....##..','....#...','...##...','...#....']],
  ['5',['.######.','###.....','###.....','###.....','######..','....###.','.....###','.....###','.....##.','....###.','...##...','.##.....']],
  ['6',['....#...','...#....','..##....','.##.....','.##.....','######..','###..###','###...##','##....##','##...###','.##..##.','..####..']],
- ['7',['########','.#...##.','.#...###','.#...##.','.....##.','.....##.','.....##.','.....##.','.....##.','.....#..','....#...','........']]
+ ['7',['########','.#...##.','.#...###','.#...##.','.....##.','.....##.','.....##.','.....##.','.....##.','.....#..','....#...','........']],
+ ['8',['...####.','..##..##','.##...##','.##..##.','..#####.','..#####.','.###..##','##....##','##...##.','##...##.','.##.##..','..###...']],
+ ['9',['...####.','..##..##','.##...##','.##...##','.##..###','..######','.....##.','....##..','...##...','..##....','.##.....','.#......']]
 ];
 
 function matchDigit8x12(rows,templates){
@@ -106,7 +110,7 @@ function recognizeNs2Level(ctx,w,h,box){
   for(let x=0;x<bw;x++){
    const k=(y*bw+x)*4;
    const r=d[k],g=d[k+1],b=d[k+2];
-   if(r>230&&g>215&&b>145){
+   if(r>218&&g>202&&b>132){
     const nx=x+shift;
     if(nx>=0&&nx<bw){grid[y][nx]=1;col[nx]++}
    }
@@ -311,6 +315,44 @@ async function processOcrImages(images,presetIdx=0){
   frames:rawFrames,confidenceThreshold:70
  });
  const frameMap=Object.fromEntries(report.frames.map(f=>[f.id,f]));
+ const edits=report.frames.map(f=>({
+  id:f.id,
+  selected:f.selectedByDefault,
+  levelBefore:f.levelBefore,
+  gains:f.gains.slice(),
+  panel:f.panel?f.panel.slice():null
+ }));
+ // Panel-continuity fallback: if any screenshot's LEVEL UP number was occluded/unrecognized,
+ // infer its exact level from adjacent screenshots whose 9-stat panel satisfies panelB - gainsB == panelA (>=8/9 stats).
+ function panelMatchesPre(panelA,panelB,gainsB){
+  if(!panelA||!panelB||panelA.some(v=>v<0)||panelB.some(v=>v<0)||gainsB.some(v=>v<0))return false;
+  let exact=0,near=0;
+  for(let i=0;i<9;i++){
+   const diff=Math.abs((panelB[i]-gainsB[i])-panelA[i]);
+   if(diff===0)exact++;
+   else if(diff<=2)near++;
+   else return false
+  }
+  return exact>=8&&(exact+near)===9
+ }
+ let inferred=true;
+ for(let pass=0;pass<edits.length&&inferred;pass++){
+  inferred=false;
+  for(const e of edits){
+   if(e.levelBefore!=null)continue;
+   for(const o of edits){
+    if(o===e||o.levelBefore==null)continue;
+    if(panelMatchesPre(e.panel,o.panel,o.gains)){e.levelBefore=o.levelBefore-1;inferred=true;break}
+    if(panelMatchesPre(o.panel,e.panel,e.gains)){e.levelBefore=o.levelBefore+1;inferred=true;break}
+   }
+  }
+ }
+ edits.sort((a,b)=>{
+  const la=a.levelBefore!=null?0:1,lb=b.levelBefore!=null?0:1;
+  if(la!==lb)return la-lb;
+  if(a.levelBefore!==b.levelBefore)return (a.levelBefore??999)-(b.levelBefore??999);
+  return 0
+ });
  ocrBatchState={
   preset:presetIdx,
   profileId:s.id,
@@ -319,13 +361,7 @@ async function processOcrImages(images,presetIdx=0){
   cropMap,
   syncBase:s.rows.length===0,
   syncStats:s.rows.length===0&&!s.baseStats,
-  edits:report.frames.map(f=>({
-   id:f.id,
-   selected:f.selectedByDefault,
-   levelBefore:f.levelBefore,
-   gains:f.gains.slice(),
-   panel:f.panel?f.panel.slice():null
-  }))
+  edits
  };
  renderOcrPreview()
 }
@@ -401,13 +437,23 @@ function renderOcrPreview(){
   const tags=(f.duplicate?'<span class="badge">重复</span>':'')+(f.mixedUnit?'<span class="badge">疑似混入他角色</span>':'')+(f.hasLowConfidence?'<span class="badge">含未知/低置信</span>':'');
   const lvText=ed.levelBefore!=null?'Lv.'+ed.levelBefore+' → '+(ed.levelBefore+1):'未识别等级';
   const panelLine=ed.panel&&ed.panel.every(v=>v>=0)?'<small style="margin-top:3px">识别面板：'+names.map((n,i)=>n+' '+ed.panel[i]).join(' · ')+'</small>':'';
+  const cardWarns=[...f.warnings];
+  if(idx>0&&ed.levelBefore!=null&&edits[idx-1].levelBefore===ed.levelBefore-1&&ed.panel&&edits[idx-1].panel&&ed.panel.every(v=>v>=0)&&edits[idx-1].panel.every(v=>v>=0)){
+   const prevP=edits[idx-1].panel;
+   for(let i=0;i<9;i++){
+    const d=ed.panel[i]-prevP[i];
+    if(d>=0&&d<=2&&ed.gains[i]!==d&&!(i===3&&Math.abs(d-ed.gains[i])===2)){
+     cardWarns.push(names[i]+'涨点与前一张面板差（+'+d+'）不一致，请核对')
+    }
+   }
+  }
   return '<div class="ocrCard"><div class="line"><label class="check7" style="margin:0"><input type="checkbox" data-ocr-sel="'+idx+'" '+(ed.selected?'checked':'')+' onchange="toggleOcrSelect('+idx+',this.checked)"><b>#'+(idx+1)+' · '+lvText+'</b></label><div style="display:flex;align-items:center;gap:4px">'+tags+
    '<button type="button" class="text" style="padding:2px 6px" '+(idx===0?'disabled':'')+' onclick="moveOcrRow('+idx+',-1)" aria-label="上移">↑</button>'+
    '<button type="button" class="text" style="padding:2px 6px" '+(idx===edits.length-1?'disabled':'')+' onclick="moveOcrRow('+idx+',1)" aria-label="下移">↓</button></div></div>'+
    '<div class="line" style="margin-top:4px;gap:8px"><small class="grow">'+txt(f.fileName)+(f.unitKey?' · '+f.unitKey:'')+(f.levelConfidence?' · 等级置信 '+f.levelConfidence+'%':'')+'</small>'+
    '<label style="display:inline-flex;align-items:center;gap:4px;margin:0;white-space:nowrap">升前Lv.<input type="number" inputmode="numeric" min="1" max="98" value="'+(ed.levelBefore??'')+'" placeholder="?" style="width:54px;margin:0;padding:3px 6px;font-size:13px" onchange="setOcrLevelBefore('+idx+',this.value)"></label></div>'+
    panelLine+
-   (f.warnings.length?'<small style="color:var(--brass)">'+f.warnings.map(txt).join('；')+'</small>':'')+
+   (cardWarns.length?'<small style="color:var(--brass)">'+cardWarns.map(txt).join('；')+'</small>':'')+
    '<div class="grid gains ocrGrid">'+names.map((n,i)=>{
     const v=ed.gains[i],c=f.gainConfidences[i];
     const cls=v===1?'on':v===2?'double':v<0?'unknown':'';
