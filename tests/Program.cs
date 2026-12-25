@@ -64,7 +64,7 @@ foreach(var (testRates,testFloor) in new[]{(new short[]{60,45,30,65,70,40,30,55,
     }
     Check(matchedAll,$"FastRollTable vs upstream GrowthRoll floor={testFloor} draws={ft.DrawCount}");
 }
-// Cross-check SIMD search vs Scalar4 search across 1-row/multi-row/partial-unknown queries
+// Cross-check SIMD search vs Scalar4 search across 1-row/multi-row/partial-unknown queries & >100% fractional rates
 {
     var rTest=new int[]{60,45,30,65,70,40,30,55,65};
     var row1=new[]{new[]{0,1,0,-1,0,0,0,1,0}};
@@ -73,6 +73,24 @@ foreach(var (testRates,testFloor) in new[]{(new short[]{60,45,30,65,70,40,30,55,
     var resScalar=Search(rTest,row1,2,1<<19,2);
     FastRollTable.ForceScalarForBenchmark=false;
     Check(resSimd.Total==resScalar.Total && resSimd.Samples.SequenceEqual(resScalar.Samples),"SIMD vs Scalar4 search exact equivalence");
+
+    // >100% fractional rate (e.g. HP=115%): must NOT double-count HP towards floor=2 guarantee!
+    var overRates=new int[]{115,5,5,5,5,5,5,5,5};
+    var overRow=new[]{new[]{2,0,0,0,0,0,0,0,0}}; // impossible under floor=2 (only 1 distinct stat grew!)
+    var overSimd=Search(overRates,overRow,2,1<<16,2);
+    FastRollTable.ForceScalarForBenchmark=true;
+    var overScalar=Search(overRates,overRow,2,1<<16,2);
+    FastRollTable.ForceScalarForBenchmark=false;
+    Check(overSimd.Total==0 && overScalar.Total==0,">100% fractional rate does not double-count guarantee");
+
+    // Verify against real NS2 Esmeralda U011 飞鸵兵 5-level observation window (219465636 -> 499196023)
+    var esmRates=new int[]{65,55,20,45,35,45,30,40,30};
+    var esmRows=new[]{new[]{0,0,1,1,0,0,0,0,0},new[]{1,1,0,0,0,1,0,0,0},new[]{1,1,0,1,0,0,1,1,0},new[]{1,1,0,0,0,0,0,1,0},new[]{1,1,0,0,1,1,0,1,0}};
+    var esmSimd=Search(esmRates,esmRows,2,219465700,1,null,default,219465600);
+    FastRollTable.ForceScalarForBenchmark=true;
+    var esmScalar=Search(esmRates,esmRows,2,219465700,1,null,default,219465600);
+    FastRollTable.ForceScalarForBenchmark=false;
+    Check(esmSimd.Total==1 && esmSimd.Samples[0]==new Hit(219465636,499196023) && esmScalar.Total==1 && esmScalar.Samples[0]==new Hit(219465636,499196023),"real NS2 Esmeralda seed exact on SIMD and Scalar4");
 }
 var rates=new int[]{60,45,30,65,70,40,30,55,65};
 var known="010100010 100110111 111111011 010000110 110111111 010100110 111001010 010001001 100110010 001011001 101110110 100111011 110111010 101110001 111111111 000111001 000110011 100110110 100100000 100101001 001000111 100010101 000100011 000010111 110100010 010110010".Split(' ').Select(s=>s.Select(c=>c-'0').ToArray()).ToArray();

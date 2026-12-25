@@ -34,6 +34,7 @@ internal sealed class FastRollTable
     internal readonly Int9 Bits;
     internal readonly UInt9 Thresholds;
     internal readonly Int9 Weights;
+    internal readonly Int9 GrownDelta;
 
     public FastRollTable(ReadOnlySpan<short> internalRates, byte floor)
     {
@@ -43,6 +44,7 @@ internal sealed class FastRollTable
         Int9 bits = default;
         UInt9 thresholds = default;
         Int9 weights = default;
+        Int9 grownDelta = default;
 
         for (int i = 0; i < internalRates.Length; i++)
         {
@@ -57,6 +59,8 @@ internal sealed class FastRollTable
                 bits[count] = bit;
                 thresholds[count] = (uint)(rem * 10_000);
                 weights[count] = rate * 100;
+                // Only stats below 100% add a new distinct grown stat to PopCount(GuaranteedMask | bonusMask).
+                grownDelta[count] = rate >= 100 ? 0 : 1;
                 count++;
             }
         }
@@ -68,6 +72,7 @@ internal sealed class FastRollTable
         Bits = bits;
         Thresholds = thresholds;
         Weights = weights;
+        GrownDelta = grownDelta;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -256,7 +261,7 @@ internal sealed class FastRollTable
 
         if (stop - i >= 4)
         {
-            i = DrawCount == 9
+            i = (DrawCount == 9 && GuaranteedMask == 0)
                 ? SearchRangeScalar4Count9(i, stop, masks, required, ref matches, found, token)
                 : SearchRangeScalar4(i, stop, masks, required, ref matches, found, token);
         }
@@ -415,6 +420,7 @@ internal sealed class FastRollTable
         int minAccepted = MinAccepted;
         UInt9 thresholds = Thresholds;
         Int9 bits = Bits;
+        Int9 grownDelta = GrownDelta;
 
         int midCheck = count >= 7 ? 4 : -1;
         int seenMask = 0;
@@ -446,6 +452,7 @@ internal sealed class FastRollTable
             {
                 uint thresh = thresholds[d];
                 int bit = bits[d];
+                int gd = grownDelta[d];
 
                 uint r0 = Step31(ref x0, ref y0, ref z0, ref w0);
                 uint r1 = Step31(ref x1, ref y1, ref z1, ref w1);
@@ -459,10 +466,10 @@ internal sealed class FastRollTable
                 int h2 = Mod1M(r2) < thresh ? 1 : 0;
                 int h3 = Mod1M(r3) < thresh ? 1 : 0;
 
-                b0 |= -h0 & bit; g0 += h0;
-                b1 |= -h1 & bit; g1 += h1;
-                b2 |= -h2 & bit; g2 += h2;
-                b3 |= -h3 & bit; g3 += h3;
+                b0 |= -h0 & bit; g0 += h0 & gd;
+                b1 |= -h1 & bit; g1 += h1 & gd;
+                b2 |= -h2 & bit; g2 += h2 & gd;
+                b3 |= -h3 & bit; g3 += h3 & gd;
 
                 if (d == midCheck &&
                     g0 >= minAccepted && (b0 & seenMask) != seenReq &&
@@ -523,6 +530,7 @@ internal sealed class FastRollTable
 
         UInt9 thresholds = Thresholds;
         Int9 bits = Bits;
+        Int9 grownDelta = GrownDelta;
 
         int midCheck = count >= 7 ? 4 : -1;
         uint seenMaskScalar = 0;
@@ -567,7 +575,7 @@ internal sealed class FastRollTable
 
                 var hit = Avx2.CompareGreaterThan(Vector256.Create((int)thresholds[d]), rem.AsInt32());
                 bonus = Avx2.Or(bonus, Avx2.And(hit.AsUInt32(), Vector256.Create((uint)bits[d])));
-                grown = Avx2.Subtract(grown, hit);
+                if (grownDelta[d] != 0) grown = Avx2.Subtract(grown, hit);
 
                 if (d == midCheck)
                 {
@@ -648,6 +656,7 @@ internal sealed class FastRollTable
 
         UInt9 thresholds = Thresholds;
         Int9 bits = Bits;
+        Int9 grownDelta = GrownDelta;
 
         int midCheck = count >= 7 ? 4 : -1;
         uint seenMaskScalar = 0;
@@ -693,7 +702,7 @@ internal sealed class FastRollTable
 
                 var hit = AdvSimd.CompareLessThan(rem, Vector128.Create(thresholds[d]));
                 bonus = AdvSimd.Or(bonus, AdvSimd.And(hit, Vector128.Create((uint)bits[d])));
-                grown = AdvSimd.Subtract(grown, hit);
+                if (grownDelta[d] != 0) grown = AdvSimd.Subtract(grown, hit);
 
                 if (d == midCheck)
                 {
@@ -831,6 +840,7 @@ internal sealed class FastRollTable
         int minAccepted = MinAccepted;
         UInt9 thresholds = Thresholds;
         Int9 bits = Bits;
+        Int9 grownDelta = GrownDelta;
         long i = start;
         if (count > 0)
         {
@@ -853,6 +863,7 @@ internal sealed class FastRollTable
                 {
                     uint thresh = thresholds[d];
                     int bit = bits[d];
+                    int gd = grownDelta[d];
                     uint r0 = Step31(ref x0, ref y0, ref z0, ref w0);
                     uint r1 = Step31(ref x1, ref y1, ref z1, ref w1);
                     uint r2 = Step31(ref x2, ref y2, ref z2, ref w2);
@@ -863,10 +874,10 @@ internal sealed class FastRollTable
                     int h1 = Mod1M(r1) < thresh ? 1 : 0;
                     int h2 = Mod1M(r2) < thresh ? 1 : 0;
                     int h3 = Mod1M(r3) < thresh ? 1 : 0;
-                    b0 |= -h0 & bit; g0 += h0;
-                    b1 |= -h1 & bit; g1 += h1;
-                    b2 |= -h2 & bit; g2 += h2;
-                    b3 |= -h3 & bit; g3 += h3;
+                    b0 |= -h0 & bit; g0 += h0 & gd;
+                    b1 |= -h1 & bit; g1 += h1 & gd;
+                    b2 |= -h2 & bit; g2 += h2 & gd;
+                    b3 |= -h3 & bit; g3 += h3 & gd;
                 }
 
                 if (g0 < minAccepted) b0 = FinishRerolls(x0, y0, z0, w0);
