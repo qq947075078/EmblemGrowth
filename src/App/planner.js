@@ -1,11 +1,54 @@
 'use strict';
 function input(id,label,val,min,max){return '<label>'+label+'<input type="number" inputmode="numeric" id="'+id+'" min="'+min+'" max="'+max+'" value="'+val+'"></label>'}
 function number(id){let box=el(id),n=+box.value;if(!box.value||!Number.isInteger(n)||n<+box.min||n>+box.max)throw Error('请填写 '+box.min+' 至 '+box.max+' 的整数');return n}
+function effectiveSwapMode(profile=s){
+ if(profile.swapMode)return profile.swapMode;
+ if(profile.spare)return 'single';
+ if(profile.kit?.jobs?.length>1)return 'kit';
+ return 'none'
+}
+function buildPlanRpc(profile,opts){
+ const mode=opts.swapMode??effectiveSwapMode(profile);
+ const payload={
+  seed:profile.seed,floor:liveFloor(),
+  levels:opts.levels,tickets:opts.tickets,weights:opts.weights,
+  rates:current(profile).rates,limits:opts.limits,
+  alternate:mode==='single'?(opts.spare?.rates||null):null,
+  swaps:mode==='none'?0:(opts.swaps??profile.swaps??0)
+ };
+ if(mode==='kit'||mode==='all'){
+  payload.swapMode=mode;
+  payload.unit=profile.unit;
+  payload.level=levelOf(profile);
+  payload.current=current(profile);
+  if(profile.kit)payload.kit=profile.kit
+ }
+ return payload
+}
 function extras(){
  let alt=s.spare;
- return '<details id="dual" '+(alt?'open':'')+'><summary>换职与坐骑 · '+(alt?'已启用':'可选')+'</summary><small>只选已经取得资格的职业。换装不消耗种子，考试另计。备选沿用角色个人成长及下方修正。</small>'+
- jobField('altJob',alt?.job??-1)+
- '<div id="altFields"></div></details>'
+ const mode=effectiveSwapMode(s);
+ const swapsVal=s.swaps||(mode==='kit'||mode==='all'?3:0);
+ const modeOpts=[
+  ['none','不换职（仅靠考试跳过）'],
+  ['kit','自动切换已取得职业（来自配装）'],
+  ['all','自动切换全部合法职业（智能寻优）'],
+  ['single','手动指定 1 个备选职业']
+ ];
+ const kitTip=mode==='kit'&&!(s.kit?.jobs?.length>1)?'<small class="hint" style="margin:4px 0">尚未在「配装」勾选其他已取得职业，可前往配装勾选，或改用「全部合法职业」。</small>':'';
+ return '<div class="grid two" style="margin-top:8px"><label>自动换职优化<select id="swapMode" onchange="onSwapModeChange()">'+modeOpts.map(([v,lbl])=>'<option value="'+v+'" '+(mode===v?'selected':'')+'>'+lbl+'</option>').join('')+'</select></label>'+
+  '<label id="autoSwapsWrap"'+(mode==='none'||mode==='single'?' style="display:none"':'')+'>最多换职次数<input type="number" inputmode="numeric" id="autoSwaps" min="0" max="20" value="'+swapsVal+'"></label></div>'+kitTip+
+  '<details id="dual" '+(mode==='single'||alt?'open':'')+'><summary>换职与坐骑 · '+(mode==='single'&&alt?'已启用':mode==='kit'?'自动已取得职业':mode==='all'?'自动全部职业':'可选')+'</summary><small>手动指定单备选职业（仅选「手动指定 1 个备选职业」时生效）。换装不消耗种子，考试另计。</small>'+
+  jobField('altJob',alt?.job??-1)+
+  '<div id="altFields"></div></details>'
+}
+function onSwapModeChange(){
+ const mode=el('swapMode')?.value||'none';
+ const wrap=el('autoSwapsWrap');
+ if(wrap)wrap.style.display=(mode==='kit'||mode==='all')?'':'none';
+ if((mode==='kit'||mode==='all')&&el('autoSwaps')&&+el('autoSwaps').value===0)el('autoSwaps').value='3';
+ if(mode==='single'&&el('dual'))el('dual').open=true;
+ invalidate()
 }
 function animalsForAlt(initial=false){
  let j=+el('altJob').value, a=initial?s.spare:null;
@@ -66,47 +109,64 @@ async function preview(change=false){
  }
  planned=null;
  const profile=s, invRev=sharedInventoryRev(s), choices={levels:number('levels'),tickets:number('tickets'),weights:names.map((n,i)=>number('w'+i))};
- let spare=s.spare, swaps=s.swaps||0, limits=change?readEffectiveLimits():effectiveLimits(s);
+ let spare=s.spare, swaps=s.swaps||0, swapMode=effectiveSwapMode(s), limits=change?readEffectiveLimits():effectiveLimits(s);
  if(change){
+    swapMode=el('swapMode')?.value||swapMode;
     let job=+el('altJob').value;
-    if(job<0){spare=null;swaps=0}
-    else{
-     swaps=number('swaps');
-     const cfg={unit:s.unit,job,bond:+el('altBond').value,bonus:+el('altBonus').value,animal:catalog.jobs[job].animals[+el('altAnimal').value-1]?.id||''};
-     const match=spare&&['job','bond','bonus','animal'].every(k=>cfg[k]===spare[k]);
-     spare={...cfg,rates:match?spare.rates:await rpc('setup',cfg)};
-     if(req!==activeId||s!==profile)return
+    if(swapMode==='none'){
+     if(job>=0){
+      // Preserve backward compatibility when user picks altJob directly inside "换职与坐骑"
+      swapMode='single'
+     }else{spare=null;swaps=0}
+    }
+    if(swapMode==='single'){
+     if(job<0){spare=null;swaps=0;swapMode='none'}
+     else{
+      swaps=number('swaps');
+      const cfg={unit:s.unit,job,bond:+el('altBond').value,bonus:+el('altBonus').value,animal:catalog.jobs[job].animals[+el('altAnimal').value-1]?.id||''};
+      const match=spare&&['job','bond','bonus','animal'].every(k=>cfg[k]===spare[k]);
+      spare={...cfg,rates:match?spare.rates:await rpc('setup',cfg)};
+      if(req!==activeId||s!==profile)return
+     }
+    }else if(swapMode==='kit'||swapMode==='all'){
+     swaps=el('autoSwaps')?number('autoSwaps'):(s.swaps||3);
     }
     if(req!==activeId)return
  }
  if(req!==activeId)return;
- let opts={...choices,limits,alternate:spare?.rates||null,swaps,rates:current(s).rates,seed:s.seed,floor:liveFloor()};
+ let opts=buildPlanRpc(s,{...choices,limits,spare,swaps,swapMode});
  el('route').innerHTML='<div class="card hint">正在比较升级路线…</div>';
  let report;
  try{report=await rpc('plan',opts)}
  catch(e){if(req===activeId)el('route').innerHTML='<div class="note">'+txt(e.message)+'</div>';return}
- const {route,baseline,budget,limited}=report;
+ const {route,baseline,budget,limited,pool}=report;
  if(req!==activeId||tab!==2||!el('route'))return;
  if(change){
     if(savingAction)return;
-    const next={...s,...choices,spare,swaps,limits};
+    const next={...s,...choices,spare,swaps,swapMode,limits};
     if(!await commitAction(next,'调整规划前',false)){invalidate();return}
     el('planCounts').innerHTML=counts();
     document.querySelectorAll('#options details').forEach(x=>x.open=false);
     requestAnimationFrame(()=>{if(req===activeId)el('route')?.scrollIntoView({block:'start'})});
  }
- planned=route;planned.invRev=invRev;
- lastPlanView={route,baseline,budget,limited};
+ planned=route;planned.invRev=invRev;planned.pool=pool||null;
+ lastPlanView={route,baseline,budget,limited,pool:pool||null};
  paintPlannedRoute()
 }
 function paintPlannedRoute(){
  if(!lastPlanView||!el('route'))return;
- const {route,baseline,budget,limited}=lastPlanView;
+ const {route,baseline,budget,limited,pool}=lastPlanView;
  const lim=effectiveLimits(s);
  const hasPanel=!!lim?.stats;
- let previous=false;
- const title=t=>description(t.alternate?s.spare:current(s));
- const label=t=>{let switched=t.alternate!==previous;previous=t.alternate;return {switched,text:(switched?'切换至 ':'')+title(t)}};
+ let previousKey=pool?0:false;
+ const cfgOf=t=>pool?(pool[t.choiceIndex||0]||current(s)):(t.alternate?s.spare:current(s));
+ const title=t=>description(cfgOf(t));
+ const label=t=>{
+  const curKey=pool?(t.choiceIndex||0):!!t.alternate;
+  const switched=curKey!==previousKey;
+  previousKey=curKey;
+  return {switched,text:(switched?'切换至 ':'')+title(t)}
+ };
  let l=lv(),slot=0,count=route.steps.filter(x=>x.exam).length,a=route.steps[0];
  const running=hasPanel?lim.stats.slice():zero();
  const stepCards=route.steps.map(t=>{
@@ -145,7 +205,7 @@ function panelReport(route,budget,limited){
  (limited?'<p class="note">已限制长路线的搜索量，当前推荐可能有更优解。缩短规划级数可减少分支。</p>':'')+'</div>'
 }
 function remember(exam){
- return {origin:s.origin||null,kit:s.kit||null,weights:s.weights,goal:s.goal||null,seed:s.seed,exam,levels:s.levels,tickets:s.tickets,current:s.current||null,spare:s.spare||null,swaps:s.swaps||0,
+ return {origin:s.origin||null,kit:s.kit||null,weights:s.weights,goal:s.goal||null,seed:s.seed,exam,levels:s.levels,tickets:s.tickets,current:s.current||null,spare:s.spare||null,swaps:s.swaps||0,swapMode:s.swapMode||null,
   limits:s.limits||null,verified:!!s.verified}
 }
 function advance(){
@@ -202,7 +262,10 @@ function settle(step,skips,passed){
       ['job','animal','bond'].some(k=>current(s)[k]!==next.current[k]))next.spare=current(s);
   }
  }
- if(step.alternate&&!step.exam){next.current=s.spare;next.spare=current(s);next.swaps--}
+ if(!step.exam&&planned.pool&&step.choiceIndex>0&&planned.pool[step.choiceIndex]){
+  next.current=clone(planned.pool[step.choiceIndex]);
+  next.swaps=Math.max(0,(s.swaps||0)-1)
+ }else if(step.alternate&&!step.exam){next.current=s.spare;next.spare=current(s);next.swaps--}
  if(!step.exam)next.levels=Math.max(1,s.levels-1);
  const spend=used>0?{kind:skips?'align_exam':'exam',tier:m?.tier??0,count:used,
   note:skips?'偏差补记 '+skips+' 次考试':(passed?'资格考试（通过）':'资格考试（未通过）')}:null;

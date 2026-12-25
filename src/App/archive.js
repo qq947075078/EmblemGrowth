@@ -152,6 +152,7 @@ function validateArchive(raw,external=false){
    if(t.current!=null)config(t.current);
    if(t.spare!=null)config(t.spare);
    valid(integer(t.swaps??0,0,20));
+   if(t.swapMode!=null)valid(['none','single','kit','all'].includes(t.swapMode));
    const m=t.limits;
    if(m!=null){
     valid(obj(m)&&integer(m.tier,0,3));

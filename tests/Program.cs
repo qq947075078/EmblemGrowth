@@ -192,6 +192,30 @@ for(uint i=1;i<=48;i++)
     Check(consumed<=tickets && changed<=swaps && p.Steps.Length-consumed==4,"budget");
 }
 Check(Plan(1,rates,2,6,4,weights,rates,6).Steps.All(x=>!x.Alternate),"don't switch on ties");
+// Verify Engine.PlanMulti against an exhaustive 4-class recursive oracle
+{
+    int[][] multi=[rates,alternate,new[]{55,60,20,55,60,50,25,40,45},new[]{45,30,80,50,55,30,65,50,60}];
+    int VerifyMulti(uint state,int levels,int exams,int changes,int job){
+        if(levels==0)return 0;
+        int Gain(ActionStep a)=>a.Gains.Zip(weights,(x,y)=>x*y).Sum();
+        var cur=Level(state,multi[job],2);
+        int best=Gain(cur)+VerifyMulti(cur.Next,levels-1,exams,changes,job);
+        if(exams>0)best=Math.Max(best,VerifyMulti(cur.Next,levels,exams-1,changes,job));
+        if(changes>0){
+            for(int k=0;k<multi.Length;k++){
+                if(k==job)continue;
+                var sw=Level(state,multi[k],2);
+                best=Math.Max(best,Gain(sw)+VerifyMulti(sw.Next,levels-1,exams,changes-1,k));
+            }
+        }
+        return best;
+    }
+    for(uint sId=1;sId<=16;sId++){
+        int t=(int)(sId%3),sw=(int)((sId/3)%3)+1;
+        var pm=PlanMulti(sId,multi,2,4,t,weights,sw);
+        Check(pm.Score==VerifyMulti(sId,4,t,sw,0),"PlanMulti 4-class optimality");
+    }
+}
 var query=new Observations(rates,sample,2);
 var cache=new Dictionary<string,string>();
 Result? Load(string key)=>cache.TryGetValue(key,out var json)?System.Text.Json.JsonSerializer.Deserialize<Result>(json):null;

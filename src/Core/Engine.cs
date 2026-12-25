@@ -23,7 +23,7 @@ public static class Engine
 
     public record Hit(uint Start, uint Current);
     public record Result(long Total, Hit[] Samples, long Scanned, bool Complete);
-    public record ActionStep(bool Exam, uint Seed, uint Next, int[] Gains, int Pass, bool Alternate=false);
+    public record ActionStep(bool Exam, uint Seed, uint Next, int[] Gains, int Pass, bool Alternate=false, int ChoiceIndex=0);
     public record Route(ActionStep[] Steps, int Score, int[] Total);
 
     // Supports missing observations (-1). Exact state evolution assumes equal rates,
@@ -146,6 +146,111 @@ public static class Engine
             l++;
         }
         return new(steps.ToArray(),dp[0,0,swaps,0].Score,sum);
+    }
+
+    // Multi-class joint DP: optimizes exam skips AND switching across M candidate loadouts in O(L * T * S * M)
+    // using top-2 best-choice tracking per (l+1, t, left-1) slice.
+    public static Route PlanMulti(uint seed,int[][] candidates,byte floor,int levels,int tickets,int[] weights,int swaps)
+    {
+        if(candidates==null || candidates.Length==0) throw new ArgumentException("至少需要一组当前配置");
+        if(candidates.Length==1 || swaps<=0)
+            return Plan(seed,candidates[0],floor,levels,tickets,weights,null,0);
+        if(levels is <1 or >98 || tickets is <0 or >40 || weights.Length!=9 ||
+           weights.Any(x=>x is <0 or >100) || swaps is <0 or >20)
+            throw new ArgumentException("请检查等级、考试次数、换职次数和权重");
+        int jobs=candidates.Length;
+        swaps=Math.Min(levels,swaps);
+        int horizon=levels+tickets;
+        var events=new ActionStep[horizon,jobs];
+        var gains=new int[horizon,jobs];
+        uint curSeed=seed;
+        for(int i=0;i<horizon;i++)
+        {
+            for(int j=0;j<jobs;j++)
+            {
+                var step=Level(curSeed,candidates[j],floor) with {Alternate=j!=0,ChoiceIndex=j};
+                events[i,j]=step;
+                int sc=0;
+                for(int k=0;k<9;k++)sc+=step.Gains[k]*weights[k];
+                gains[i,j]=sc;
+            }
+            curSeed=events[i,0].Next;
+        }
+
+        // dp[l, t, left, j] = optimal Choice starting at level l, exams used t, swaps remaining left, currently in job j.
+        var dp=new MultiChoice[levels+1,tickets+1,swaps+1,jobs];
+        for(int l=levels-1;l>=0;l--)
+        for(int t=tickets;t>=0;t--)
+        for(int left=0;left<=swaps;left++)
+        {
+            // Precompute best1 and best2 switch targets at (l+1, t, left-1) in O(jobs).
+            MultiChoice best1=default,best2=default;
+            int idx1=-1,idx2=-1;
+            if(left>0)
+            {
+                for(int k=0;k<jobs;k++)
+                {
+                    var nxt=dp[l+1,t,left-1,k];
+                    var cand=new MultiChoice(nxt.Score+gains[l+t,k],nxt.Exams,nxt.Changes+1,k);
+                    if(idx1<0 || cand.BetterThan(best1))
+                    {
+                        best2=best1;idx2=idx1;
+                        best1=cand;idx1=k;
+                    }
+                    else if(idx2<0 || cand.BetterThan(best2))
+                    {
+                        best2=cand;idx2=k;
+                    }
+                }
+            }
+
+            for(int j=0;j<jobs;j++)
+            {
+                var stayNext=dp[l+1,t,left,j];
+                var best=new MultiChoice(stayNext.Score+gains[l+t,j],stayNext.Exams,stayNext.Changes,j);
+                if(left>0)
+                {
+                    int target=idx1!=j?idx1:idx2;
+                    if(target>=0)
+                    {
+                        var sw=idx1!=j?best1:best2;
+                        if(sw.BetterThan(best))best=sw;
+                    }
+                }
+                if(t<tickets)
+                {
+                    var exNext=dp[l,t+1,left,j];
+                    var ex=new MultiChoice(exNext.Score,exNext.Exams+1,exNext.Changes,-1);
+                    if(ex.BetterThan(best))best=ex;
+                }
+                dp[l,t,left,j]=best;
+            }
+        }
+
+        int[] sum=new int[9];
+        List<ActionStep> steps=[];
+        for(int l=0,t=0,left=swaps,j=0;l<levels;)
+        {
+            int target=dp[l,t,left,j].Target;
+            if(target<0)
+            {
+                steps.Add(events[l+t,j] with {Exam=true,Gains=new int[9]});
+                t++;
+                continue;
+            }
+            if(target!=j){j=target;left--;}
+            var step=events[l+t,j];
+            steps.Add(step);
+            for(int k=0;k<9;k++)sum[k]+=step.Gains[k];
+            l++;
+        }
+        return new(steps.ToArray(),dp[0,0,swaps,0].Score,sum);
+    }
+
+    readonly record struct MultiChoice(int Score,int Exams,int Changes,int Target)
+    {
+        public bool BetterThan(MultiChoice other)=>Score>other.Score || Score==other.Score &&
+            (Exams<other.Exams || Exams==other.Exams && Changes<other.Changes);
     }
 
     enum Move { Level, Switch, Exam }

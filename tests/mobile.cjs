@@ -1208,6 +1208,29 @@ const run=async()=>{
   await page.waitForFunction(n=>branchProfiles(archive.activeBranchId).length===n-2,beforeBatchCount);
   assert.equal(await page.evaluate(()=>tab),3,'batch delete stays on Team page');
   console.log('PASS v1.2.6 baseStats auto-sync on adopt, stay-on-team single delete, and batch profile deletion');
+  // Verify v1.2.9: multi-class automatic class switching in Smart Planner + execution + undo
+  await page.evaluate(async()=>{
+   const p=archive.files.find(x=>x.seed!=null)||archive.files[0];
+   archive.index=archive.files.indexOf(p);archive.activeProfileId=p.id;s=p;
+   s.goal=null;s.done=[];s.seed=1266728945;s.tickets=0;s.levels=5;s.spare=null;s.swaps=0;s.swapMode='none';
+   await save('v129多职基线');go(2)
+  });
+  await page.waitForSelector('#swapMode');
+  const origScore=await page.evaluate(()=>lastPlanView.route.score);
+  const origJob=await page.evaluate(()=>current(s).job);
+  await page.selectOption('#swapMode','all');
+  await page.fill('#autoSwaps','3');
+  await click('重新规划');
+  await page.waitForFunction(()=>!!lastPlanView?.pool&&lastPlanView.pool.length>5);
+  const multiScore=await page.evaluate(()=>lastPlanView.route.score);
+  assert(multiScore>=origScore,'multi-class auto swap score >= single class');
+  assert(await page.evaluate(()=>lastPlanView.route.steps.some(st=>st.choiceIndex>0)),'multi-class planner actually switches jobs');
+  await page.locator('.result button').click();
+  await page.waitForFunction(()=>!savingAction&&s.done.length===1);
+  await click('撤回上一步');
+  await page.waitForFunction(()=>!savingAction&&s.done.length===0);
+  assert.equal(await page.evaluate(()=>current(s).job),origJob,'undo restores exact previous class after multi-class swap');
+  console.log('PASS v1.2.9 smart planner multi-class automatic switching, execution and safe undo');
   console.log('PASS beautified stat matrix & gains/totals toggle in both manual workbench and automatic planner');
   console.log('PASS P4 migration and reorder, independent trials, both positions, diagnosis, backup restore and damaged DB');
   assert.deepEqual(errors,[]);

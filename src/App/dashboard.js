@@ -136,13 +136,15 @@ async function nextAction(){
  const id=activeId,profile=s,invRev=sharedInventoryRev(s);
  try{
   if(s.goal)return await nextGoal(id,profile);
-  const report=await rpc('plan',{seed:s.seed,floor:liveFloor(),levels:Math.min(s.levels,99-lv()),tickets:s.tickets,weights:s.weights,rates:current(s).rates,limits:effectiveLimits(s),alternate:s.spare?.rates||null,swaps:s.swaps||0});
+  const report=await rpc('plan',buildPlanRpc(s,{levels:Math.min(s.levels,99-lv()),tickets:s.tickets,weights:s.weights,limits:effectiveLimits(s),spare:s.spare,swaps:s.swaps||0}));
   if(id!==activeId||s!==profile||!el('next'))return;
   const a=report.route.steps[0];
-  const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(a.alternate?'切换至 '+description(s.spare)+' · ':'')+'升级到 Lv.'+(lv()+1);
+  const nextCfg=report.pool?(report.pool[a.choiceIndex||0]||current(s)):(a.alternate?s.spare:current(s));
+  const switched=report.pool?(a.choiceIndex||0)>0:!!a.alternate;
+  const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(switched?'切换至 '+description(nextCfg)+' · ':'')+'升级到 Lv.'+(lv()+1);
   const note=a.exam?'通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。':fmt(a.gains);
   el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+txt(note)+'</p>';
-  planned=report.route;planned.invRev=invRev;
+  planned=report.route;planned.invRev=invRev;planned.pool=report.pool||null;
   el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>')
  }catch(e){
   if(id===activeId){setScreen(false);el('next').innerHTML='<h2>请检查规划条件</h2><p>'+txt(e.message)+'</p>'}

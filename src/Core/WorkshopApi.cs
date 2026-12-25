@@ -78,6 +78,71 @@ public static class WorkshopApi
         if(p.TryGetProperty("op",out var op) && op.GetString()=="align")
             return PanelPlanner.Align(seed,rates,floor,p.GetProperty("observed").Deserialize<int[]>()!,
                 tickets,other,swaps,limits);
+        if(p.TryGetProperty("swapMode",out var smEl) && smEl.ValueKind==JsonValueKind.String)
+        {
+            var mode=smEl.GetString();
+            if(mode is "kit" or "all")
+            {
+                var web=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                int unitIdx=p.GetProperty("unit").GetInt32();
+                int level=p.TryGetProperty("level",out var lvEl)?lvEl.GetInt32():1;
+                var curCfg=p.GetProperty("current").Deserialize<OutfitPlanner.Config>(web)!;
+                var kit=p.TryGetProperty("kit",out var kitEl) && kitEl.ValueKind==JsonValueKind.Object
+                    ?kitEl.Deserialize<OutfitPlanner.Kit>(web):null;
+                var pool=BuildPlanPool(unitIdx,level,curCfg,kit,mode=="all");
+                var report=PanelPlanner.CalculateMulti(seed,pool.Select(c=>c.Rates).ToArray(),floor,levels,tickets,weights,swaps,limits);
+                return new {report.Route,report.Baseline,report.Limited,report.Budget,pool};
+            }
+        }
         return PanelPlanner.Calculate(seed,rates,floor,levels,tickets,weights,other,swaps,limits);
+    }
+
+    static OutfitPlanner.Config[] BuildPlanPool(int unitIdx,int level,OutfitPlanner.Config cur,OutfitPlanner.Kit? kit,bool includeAll)
+    {
+        var data=GrowthRateMasterData.Default;
+        var unit=data.UnitRoster[unitIdx];
+        bool footOnly=OutfitPlanner.FootOnly(unit);
+        var list=new List<OutfitPlanner.Config>{cur};
+        var seen=new HashSet<string>{$"{cur.Job}|{cur.Animal}|{cur.Bond}|{cur.Bonus}"};
+        var mounts=kit?.Mounts??[];
+        IEnumerable<int> jobIndices;
+        if(includeAll)
+        {
+            jobIndices=Enumerable.Range(0,data.ClassRoster.Length);
+        }
+        else if(kit?.Jobs!=null && kit.Jobs.Length>0)
+        {
+            jobIndices=kit.Jobs;
+        }
+        else
+        {
+            jobIndices=[cur.Job];
+        }
+        foreach(int j in jobIndices)
+        {
+            if(j<0 || j>=data.ClassRoster.Length)continue;
+            var cls=data.ClassRoster[j];
+            if(!cls.IsAvailableTo(unit))continue;
+            if(footOnly && cls.AllowedAnimalType!=null)continue;
+            var classAnimals=data.GetAnimalsFor(cls).ToArray();
+            var candidateMounts=new List<(string Id,int Bond)>{("",0)};
+            if(classAnimals.Length>0)
+            {
+                foreach(var owned in mounts)
+                {
+                    if(classAnimals.Any(a=>a.Id==owned.Id))candidateMounts.Add((owned.Id,owned.Bond));
+                }
+            }
+            foreach(var (mId,bond) in candidateMounts)
+            {
+                int bonus=cls.Id=="JID_戦車兵"?(level>=45?2:level>=35?1:0):cls.Id=="JID_戦象兵"&&level>=45?3:0;
+                string key=$"{j}|{mId}|{bond}|{bonus}";
+                if(!seen.Add(key))continue;
+                var setup=new UnitGrowthSetup(unit.Id,cls.Id,string.IsNullOrEmpty(mId)?null:new AssignedAnimal(mId,bond),(GrowthSkillBonus)bonus);
+                var calcRates=Engine.ToScreen(data.Calculate(setup)).Select(x=>(int)x).ToArray();
+                list.Add(new OutfitPlanner.Config(j,mId,bond,bonus,calcRates));
+            }
+        }
+        return list.ToArray();
     }
 }
