@@ -1,0 +1,176 @@
+'use strict';
+// The search and planning screens share the fourth navigation entry.
+const navigation=[
+ [4,'首页','M3 10 12 3l9 7v10H3ZM9 20v-7h6v7'],
+ [3,'队伍','M3 20v-2a6 6 0 0 1 12 0v2M5 7a4 4 0 1 1 8 0 4 4 0 1 1-8 0M16 4a4 4 0 0 1 0 7m1 2q5 1 4 7'],
+ [0,'记录','M8 5H4v16h16V5h-4M8 3h8v4H8ZM8 12h8m-8 4h5'],
+ [2,'凹点','M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3ZM18 3v4m-2-2h4'],
+ [5,'更多','M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v6H4Zm10 3h6m-3-3v6']
+];
+const darkMode=matchMedia('(prefers-color-scheme:dark)');
+let prefs={theme:'system',awake:false,haptic:false},screenActive=false,changing=false,savingAction=false,statListMode='gains';
+function setStatListMode(mode){
+ if(mode!=='gains'&&mode!=='totals')return;
+ statListMode=mode;
+ if(tab===9&&typeof paintManual==='function'&&manualDraft?.report)paintManual(manualDraft,manualDraft.report);
+ if(tab===2&&typeof paintPlannedRoute==='function'&&lastPlanView)paintPlannedRoute();
+ if(tab===6&&typeof comparison!=='undefined'&&comparison&&el('comparison'))el('comparison').innerHTML=goalResults(comparison.p,comparison.r);
+ if(tab===8&&typeof trainingReport!=='undefined'&&trainingReport&&el('outcomes'))el('outcomes').innerHTML=trainingResults(trainingReport.p,trainingReport.r);
+}
+function statModeToggleHtml(){
+ return '<div class="segments statModeBar" role="group" aria-label="显示模式">'+
+  '<button type="button" data-stat-mode="gains" aria-pressed="'+(statListMode==='gains')+'" onclick="setStatListMode(\'gains\')">加点情况</button>'+
+  '<button type="button" data-stat-mode="totals" aria-pressed="'+(statListMode==='totals')+'" onclick="setStatListMode(\'totals\')">总体数值</button></div>'
+}
+function statMatrixHtml(gains,totals,caps,isDeltaOnly){
+ if(statListMode==='totals'){
+  return '<div class="statMatrix totals">'+names.map((n,i)=>{
+   const g=gains[i]||0,v=totals[i]??0,capped=!!(!isDeltaOnly&&caps&&v>=caps[i]);
+   const cls=(g===2?'st-double':g===1?'st-up':'st-base')+(capped?' st-cap':'');
+   const valText=isDeltaOnly?(v>0?'+'+v:'0'):String(v);
+   const deltaTag=g>0?'<i class="stDelta'+(g===2?' d2':'')+'">+'+g+'</i>':'';
+   return '<div class="stCell '+cls+'"><span>'+n+'</span><b>'+valText+deltaTag+'</b></div>'
+  }).join('')+'</div>'
+ }
+ return '<div class="statMatrix">'+names.map((n,i)=>{
+  const g=gains[i]||0;
+  const cls=g===2?'st-double':g===1?'st-up':g<0?'st-unknown':'st-zero';
+  const val=g<0?'?':g>0?'+'+g:'—';
+  return '<div class="stCell '+cls+'"><span>'+n+'</span><b>'+val+'</b></div>'
+ }).join('')+'</div>'
+}
+function miniStatPills(gains,cumulative=false){
+ const pills=gains.map((v,i)=>v?'<span class="stPill '+(!cumulative&&v===2?'p2':v<0?'pu':'p1')+'">'+names[i]+' <b>'+(v<0?'?':'+'+v)+'</b></span>':'').filter(Boolean).join('');
+ return '<div class="miniPills">'+(pills||'<span class="stPill p0">未涨点</span>')+'</div>'
+}
+function initDashboard(settings){
+ if(settings)prefs={...prefs,...settings};
+ applyTheme();darkMode.onchange=applyTheme;
+ el('vista').innerHTML=landscape();
+ document.addEventListener('visibilitychange',()=>setScreen(isLive()));
+}
+function applyTheme(){
+ document.body.classList.toggle('night',prefs.theme==='dark'||prefs.theme==='system'&&darkMode.matches)
+}
+function isLive(){return (tab===4||tab===2)&&s?.seed!=null&&lv()<99&&!el('apply')&&!!el('nav').children.length}
+function setScreen(live){
+ const active=!!(live&&prefs.awake&&!document.hidden);
+ if(screenActive===active)return;
+ screenActive=active;
+ rpc('screen',{active}).catch(()=>{screenActive=!active;toast('无法切换屏幕常亮')})
+}
+async function setting(key,value){
+ if(changing)return;
+ const next={...prefs,[key]:value};
+ changing=true;
+ el('settings').inert=true;
+ try{
+  await rpc('settings',next);prefs=next;applyTheme();setScreen(isLive());
+  if(key==='haptic'&&value)pulse()
+ }catch(e){toast('设置未保存，请重试')}
+ finally{
+  changing=false;
+  if(el('settings'))el('settings').outerHTML=settingsPanel()
+ }
+}
+function pulse(){if(prefs.haptic)rpc('pulse').catch(()=>{})}
+function settingsPanel(){
+ const toggle=(key,title,note)=>'<button class="toggle" role="switch" id="'+key+'" aria-checked="'+prefs[key]+'" onclick="setting(\''+key+'\',!prefs.'+key+')"><span>'+title+'<small>'+note+'</small></span><i></i></button>';
+ return '<section id="settings" class="card"><h2>显示与操作</h2><div class="segments">'+['system','light','dark'].map((t,i)=>'<button data-theme="'+t+'" aria-pressed="'+(prefs.theme===t)+'" onclick="setting(\'theme\',this.dataset.theme)">'+['跟随系统','浅色','深色'][i]+'</button>').join('')+'</div>'+
+ toggle('awake','实战常亮','有路线时，首页和规划页保持亮屏')+
+ toggle('haptic','操作振动','确认、撤回时轻振，遵循系统触感设置')+'</section>'
+}
+function drawDashboard(){
+ document.body.dataset.page=tab;
+ el('nav').innerHTML=navigation.map(([i,title,d])=>{
+  const active=tab===i||[1,9,6,7,8].includes(tab)&&i===2;
+  return '<button aria-current="'+(active?'page':'false')+'" class="'+(active?'active':'')+'" onclick="go('+(i===2&&s.seed==null?1:i===2&&s.goal?(s.goal.manual?9:s.goal.training?8:6):i)+')"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+d+'"/></svg>'+title+'</button>'
+ }).join('');
+ const subnav=[1,9,2,6,7,8].includes(tab)?'<div class="segments subnav6"><button aria-pressed="'+(tab===1)+'" onclick="go(1)">反解</button><button aria-pressed="'+(tab===9)+'" onclick="go(9)">推演</button><button aria-pressed="'+(tab===2)+'" onclick="go(2)">规划</button><button aria-pressed="'+(tab===6)+'" onclick="go(6)">条件凹点</button><button aria-pressed="'+(tab===7)+'" onclick="go(7)">配装</button><button aria-pressed="'+(tab===8)+'" onclick="go(8)">培养</button></div>':'';
+ el('app').innerHTML=subnav+[record,search,plan,team,home,()=>settingsPanel()+backupPanel()+about(),goals,outfits,training,manualWorkbench][tab]();
+ setScreen(isLive());
+ if(tab===9&&s.seed!=null&&lv()<99)runManualSim();
+ if(tab===8&&!s.goal&&s.seed!=null&&lv()<99)initTraining();
+ if(tab===7&&!s.goal&&s.seed!=null&&lv()<99)initOutfits();
+ if(tab===4&&s.seed!=null&&(lv()<99||s.goal))nextAction()
+}
+function exams(x){return x.done.reduce((n,t)=>n+(t.exam?1:0)+(t.skips||0),0)}
+function counts(){
+ const lim=effectiveLimits(s);
+ const stock=lim?.stock?.[lim.tier];
+ const remaining=Math.min(s.tickets,stock??s.tickets);
+ const prefix=isSharedActive(s)?'共享':(s.trial||currentBranch()?.kind==='trial'?'试算':'');
+ return '<div class="counts"><span>已考 <b id="examCount">'+exams(s)+'</b> 次</span><span>已升 <b>'+s.done.filter(t=>!t.exam).length+'</b> 级</span><span>还能考 <b id="available">'+remaining+'</b> 次</span></div>'+
+ (stock==null?'':'<small class="resources">剩余预算 '+s.tickets+' 次　·　'+prefix+tiers[lim.tier]+'证 '+stock+' 张</small>')
+}
+function ratesGrid(next=null){
+ return '<section class="card growth"><div class="line"><h2>'+(next?'本步配装成长率':'当前成长率')+'</h2><button class="text" onclick="go(0)">升级记录　›</button></div><div class="grid">'+(next||current(s)).rates.map((v,i)=>'<div><span>'+names[i]+'</span><b>'+v+'<small>%</small></b><div><i style="width:'+Math.min(100,v)+'%"></i></div></div>').join('')+'</div></section>'
+}
+function home(){
+ const n=s.rows.length,h=s.solved,full=h?.complete,ready=s.seed!=null,problem=ready?null:issues()[0];
+ let heading='',note='',label='',dest=0;
+ if(ready&&lv()>=99){
+  heading='已达到等级上限';note='可以查看成长记录或切换到下一名队员。';label='查看队伍';dest=3
+ }else if(ready){
+  heading='正在计算下一步…'
+ }else if(problem){
+  heading='核对第 '+(problem[0]+1)+' 次观测';note=problem[1];label='查看矛盾';dest=1
+ }else if(full&&h.total===1){
+  heading='确认读档位置';note='已找到唯一候选。选择保留升级，或读档回到观测前。';label='选择读档位置';dest=1
+ }else if(full){
+  heading=h.total?'还剩 '+h.total+' 个候选':'未找到匹配的种子';note=h.total?'保持成长条件不变，再观察一次升级。':'请核对成长率、保底和漏记的考试。';label=h.total&&lv()<99?'查看补录建议':'核对观测';dest=1;if(h.total&&lv()===99)note='已满级，无法补录。请检查之前的观测或使用独立试算。'
+ }else if(h||n>=5||lv()>=99&&n){
+  heading=h?'继续全量反解':'反解成长种子';note=h?'已扫描 '+(100*h.scanned/2147483648).toFixed(2)+'%，局部结果不能确认唯一种子。':'已记录 '+n+' 次连续升级，可以开始全量反解。';label=h?'继续反解':'前往反解';dest=1
+ }else if(lv()>=99){
+  heading='已达到等级上限';note='如需从更早的等级记录，请调整起始等级。';label='档案设置';dest=3
+ }else{
+  heading='记录 Lv.'+lv()+' → '+(lv()+1);note='已记录 '+n+' 次，建议连续观察 5–6 次。期间保持配置不变，不参加考试。';label='记录本次升级'
+ }
+ const action=label?'<button id="nextButton" class="primary cta" onclick="'+(full&&h.total===1&&!ready&&!problem?'choosePosition(0)':label==='档案设置'?'setup()':'go('+dest+')')+'">'+label+'　→</button>':'';
+ return '<section class="card focus"><div class="line"><span class="eyebrow">◆　下一步</span><span class="badge">'+(ready?seedSource():s.demo?'示例档案':'观测中')+'</span></div><div id="next" aria-live="polite"><h2>'+heading+'</h2><p>'+note+'</p>'+action+'</div>'+
+ (ready?counts():'')+'</section>'+ratesGrid()+
+ (ready?'<div class="dock" id="dock">'+undoButton()+'</div><div class="grid two"><button class="secondary" onclick="go('+(s.goal?.manual?9:s.goal?.training?8:s.goal?6:2)+')">'+(s.goal?.manual?'查看手动路线':s.goal?.training?'查看培养路线':s.goal?'查看条件路线':'自动规划')+'</button><button class="secondary" onclick="go(9)">原始推演表</button></div>':s.demo?'<button class="secondary cta" onclick="create()">＋ 建立我的档案</button>':'<button class="secondary cta" onclick="go(1)">已有种子或提前反解</button>')
+}
+function undoButton(){return s.done.length?'<button class="secondary" id="undoAction" onclick="undo()">撤回上一步</button>':''}
+async function nextAction(){
+ const id=activeId,profile=s,invRev=sharedInventoryRev(s);
+ try{
+  if(s.goal)return await nextGoal(id,profile);
+  const report=await rpc('plan',{seed:s.seed,floor:liveFloor(),levels:Math.min(s.levels,99-lv()),tickets:s.tickets,weights:s.weights,rates:current(s).rates,limits:effectiveLimits(s),alternate:s.spare?.rates||null,swaps:s.swaps||0});
+  if(id!==activeId||s!==profile||!el('next'))return;
+  const a=report.route.steps[0];
+  const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(a.alternate?'切换至 '+description(s.spare)+' · ':'')+'升级到 Lv.'+(lv()+1);
+  const note=a.exam?'通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。':fmt(a.gains);
+  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+txt(note)+'</p>';
+  planned=report.route;planned.invRev=invRev;
+  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>')
+ }catch(e){
+  if(id===activeId){setScreen(false);el('next').innerHTML='<h2>请检查规划条件</h2><p>'+txt(e.message)+'</p>'}
+ }
+}
+
+// A skyline assembled from towers, tiled roofs and layered foothills.
+function landscape(){
+ let pines='',towers='',stars='';
+ for(let i=0;i<54;i++){
+  const x=i*6,y=125+14*Math.sin(i*.18)+13*Math.cos(i*.29),h=8+((i*79)%21);
+  pines+='<path d="M'+x+' '+y+'l-5 0 3 -7 -2 0 4 -'+h+' 4 '+h+' -2 0 3 7Z"/>'
+ }
+ for(let i=0;i<33;i++)stars+='<circle cx="'+(30+(i*79)%268)+'" cy="'+(6+(i*11)%70)+'" r="'+(i%4?.55:1)+'"/>';
+ for(const [x,y,w] of [[212,67,12],[241,55,11],[190,79,9],[231,69,12],[219,47,14],[206,80,14],[253,81,8],[226,77,10],[198,70,8]]){
+  towers+='<g transform="translate('+x+' '+y+')"><path fill="#325854" d="M0 0h'+w+'v48H0z"/><path fill="#8b9977" d="M0 0h'+w/3+'v48H0z"/><path fill="#1a4140" d="M-2 1L'+w/2+' -'+w*1.45+' '+(w+2)+' 1Z"/><path stroke="#e6bc77" fill="none" d="M-1 0L'+w/2+' -'+w*1.45+'v-6l7 2 -7 1M2 7v4m4 -4v4"/></g>'
+ }
+ return '<svg viewBox="0 0 320 158" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs>'+
+ '<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#164747"/><stop offset=".45" stop-color="#557e6c"/><stop offset=".76" stop-color="#d2ae6e"/></linearGradient>'+
+ '<linearGradient id="shade"><stop stop-color="#103835"/><stop offset=".32" stop-color="#103835" stop-opacity=".92"/><stop offset=".72" stop-color="#173835" stop-opacity=".06"/></linearGradient></defs>'+
+ '<path fill="url(#sky)" d="M0 0H320V158H0Z"/><g fill="#f2d48e">'+stars+'<circle cx="209" cy="66" r="34"/></g>'+
+ '<g stroke="#efcf91" fill="none" opacity=".48" stroke-width=".6"><circle cx="209" cy="66" r="39"/><circle cx="209" cy="66" r="56"/><path d="M98 65h102m-72 4h34m86-13h60m-52-4h18"/></g>'+
+ '<path fill="#71917a" d="M0 91L72 58 96 76 123 64 158 84 192 74 240 98 295 52 320 68V158H0Z"/>'+
+ '<path fill="#426c61" d="M0 123L106 64 163 102 203 79 267 98 320 70V158H0Z"/>'+towers+
+ '<path fill="#204d46" d="M0 158L136 114 177 104 190 94 207 93 216 86 246 90 253 97 268 95 294 118 320 99V158Z"/>'+
+ '<path fill="#a79b67" d="M224 94q-34 5-16 10t-23 16l-29 18 56-19q30-10 4-14t8-11"/>'+
+ '<g fill="#133c39">'+pines+'<path d="M0 106Q95 88 179 128T320 92V158H0Z"/></g>'+
+ '<path stroke="#183e3b" stroke-width="1.2" fill="none" d="M142 42q5 0 7 4 2-5 7-6m-2 11q4 0 5 3 1-3 5-4m97 19q3 0 5 2 1-4 5-4"/>'+
+ '<path fill="url(#shade)" d="M0 0H320V158H0Z"/></svg>'
+}
+

@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Core/Core.csproj" />
+  <Project Path="src/App/EmblemGrowth.csproj" />
+  <Project Path="tests/Checks.csproj" />
+</Solution>

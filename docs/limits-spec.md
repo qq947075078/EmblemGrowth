@@ -1,0 +1,6 @@
+# 0.3.0 面板与证书组件接口
+
+用户已授权在 E:\project\fireenmlem-design 工作区开发 EmblemGrowth。只允许写 EmblemGrowth/src/App/limits.js 一个新文件。我会负责接入、C#算法、验收和版本打包。请先读 EmblemGrowth/README.md 和 src/App/index.html 及适用 AGENTS.md。不要改 index.html 或其他文件，不要构建、不提交、不联网。按已有浅色卡片样式，编写独立无依赖的原生 JS 中文移动端组件，用一个 IIFE 将下列 API 暴露到 window.Limits。我会在 HTML 内联加载并将它置于规划页 #options 内。使用现有全局 names (九项属性名数组)、el(id)、txt、toast、invalidate 函数及 .grid .two .hint .card .stats 等样式。无需自己调用 invalidate，父元素有 oninput。不要使用外部资源。
+1. Limits.html(state) 返回 HTML 字符串，state 为 null 或 {stats:[九项整数],caps:[九项整数],stock:[初中上最上四阶库存整数],tier:0..3,minimums:[九项整数]}。其中stats和caps成对可为null，stock也可为null，minimums为转职考试通过后目标职业九维保底（0代表无），默认全0，只有启用stats时可手填。提供可折叠、窄屏友好的「面板与封顶」「转职证库存」设置，独立开关启用，简洁说明模型，成长顺序按 names。面板输入0至999、上限1至999，默认值0和99，保底不能超过上限。库存0到999，仅选择一档当前模拟考试要消耗的证书，每次扣该档1张，0张不允许考试。不启用表示仅按主界面次数上限计算。说明保底仅在用户确认考试通过时结算，不参与自动预判。要有当前启用状态摘要。 
+2. Limits.read() 从DOM读取并校验，返回上述结构（两个都没开时可返回null），无效时抛中文 Error，须能区分空白和0。请统一 ID 为 limPanel、limStock（两个开关），limStat0..8、limCap0..8、limMin0..8、limCount0..3、limTier，便于自动化测试。
+3. 纯函数 Limits.apply(state,step,passed=false) 无副作用，返回新state或null。step={exam:boolean,gains:9整数数组}，升级加点并裁至caps，考试扣除选中阶库存且不能负，若 passed=true 则 stats 提升到 minimums 且不超 caps。未启用项不受影响。通过后清零一次性的minimums。请做语法和纯函数自测（内存中即可），完成后给简短结果。我会审查代码并做实际界面回归。

@@ -1,0 +1,642 @@
+[
+  {
+    "key": "U001",
+    "name": "伊修玛尔（男）",
+    "width": 486,
+    "height": 478,
+    "sha256": "acbc467584ec63415542b87345547d0c86997a2f1eaee1b888e2cf20bb69324a",
+    "source": "Fire Emblem Wiki / Type A",
+    "page": "https://fireemblemwiki.org/wiki/Eshmel",
+    "url": "https://cdn.fireemblemwiki.org/8/8d/Medium_portrait_eshmel_type_a_fe18.png"
+  },
+  {
+    "key": "U002",
+    "name": "伊修玛尔（女）",
+    "width": 486,
+    "height": 478,
+    "sha256": "8665f824306c822a4b59f7c7aa2512199add9a257e061d6b34b8ba7117cc893d",
+    "source": "Fire Emblem Wiki / Type B",
+    "page": "https://fireemblemwiki.org/wiki/Eshmel",
+    "url": "https://cdn.fireemblemwiki.org/5/52/Medium_portrait_eshmel_type_b_fe18.png"
+  },
+  {
+    "key": "U003",
+    "name": "凯伊",
+    "width": 425,
+    "height": 425,
+    "sha256": "c3d4c8249c877c3f52c42e3f6187aa9634609c4bbddb24a06cccd315cda49ea9",
+    "source": "LPegasus / assets/portraits/character-2.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_4.png"
+  },
+  {
+    "key": "U004",
+    "name": "迪托利希",
+    "width": 437,
+    "height": 437,
+    "sha256": "eb95eb846b469047cbdabb29a158ccc268885303bdd02574816dfd6172f3e930",
+    "source": "LPegasus / assets/portraits/character-3.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_5.png"
+  },
+  {
+    "key": "U005",
+    "name": "赛奥朵拉",
+    "width": 441,
+    "height": 441,
+    "sha256": "3f5210b25f4f3c112a787cda76f1265d17734609adb4906979fd88a6b40f2175",
+    "source": "LPegasus / assets/portraits/character-4.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_6.png"
+  },
+  {
+    "key": "U006",
+    "name": "蕾达",
+    "width": 441,
+    "height": 441,
+    "sha256": "988214c102f4c412f7f3c7d45aa7fb809efe5d30d2ca86fab30db3bf89782995",
+    "source": "LPegasus / assets/portraits/character-5.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_7.png"
+  },
+  {
+    "key": "U007",
+    "name": "媞雅拉",
+    "width": 423,
+    "height": 423,
+    "sha256": "aeab063ce3421320af60f9e64d0098488ae05d1d125fdabfa938ced1771ee848",
+    "source": "LPegasus / assets/portraits/character-6.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_8.png"
+  },
+  {
+    "key": "U008",
+    "name": "皮特鲁",
+    "width": 442,
+    "height": 442,
+    "sha256": "c412937e1e329e379f6c8cbd10277d21e372ee7fc1337410c8f92c7086009f1a",
+    "source": "LPegasus / assets/portraits/character-7.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_9.png"
+  },
+  {
+    "key": "U009",
+    "name": "乌尔坦德",
+    "width": 441,
+    "height": 441,
+    "sha256": "f2c2f748982816ed3b2468a29fb4d3a63261936b20e528413ac0947003a5eaaa",
+    "source": "LPegasus / assets/portraits/character-8.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_10.png"
+  },
+  {
+    "key": "U010",
+    "name": "法毕欧",
+    "width": 441,
+    "height": 441,
+    "sha256": "6b3c98b1776141192397c02f42689587384cd0a905084633f7407e28abdf4fdb",
+    "source": "LPegasus / assets/portraits/character-9.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_11.png"
+  },
+  {
+    "key": "U011",
+    "name": "艾丝梅拉尔达",
+    "width": 441,
+    "height": 441,
+    "sha256": "7da70ef7d94daa65f520600a237f30fe98e53830bdfeb0940aedf0a6e7dd6329",
+    "source": "LPegasus / assets/portraits/character-10.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_12.png"
+  },
+  {
+    "key": "U012",
+    "name": "米迦艾拉",
+    "width": 441,
+    "height": 441,
+    "sha256": "fd3ab1550fd68c6bbf0cb8e87e5c88a724f44b2b06c68eed266f491719005c67",
+    "source": "LPegasus / assets/portraits/character-11.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_13.png"
+  },
+  {
+    "key": "U013",
+    "name": "波拿帕尔特",
+    "width": 440,
+    "height": 440,
+    "sha256": "947cb5a3df9be44ff380ae67fec75d53a77fa3099834aee16de98164cd5d85f0",
+    "source": "LPegasus / assets/portraits/character-12.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_14.png"
+  },
+  {
+    "key": "U014",
+    "name": "托比亚斯",
+    "width": 441,
+    "height": 441,
+    "sha256": "91fbed0d91ee1c0d340b045fcdd32746d2ab038cef6094b4a97c263ea680a362",
+    "source": "LPegasus / assets/portraits/character-13.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_15.png"
+  },
+  {
+    "key": "U015",
+    "name": "莉利安",
+    "width": 441,
+    "height": 441,
+    "sha256": "a499dea87772d8865fe5ba7816daa073c64c99733c217fa459733cd87a598afd",
+    "source": "LPegasus / assets/portraits/character-14.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_16.png"
+  },
+  {
+    "key": "U016",
+    "name": "莱桑达",
+    "width": 440,
+    "height": 440,
+    "sha256": "93b527d5a5a608e8e8c6920c46b1cf079d10ec2f644902bcdc2635cd6a29ed8c",
+    "source": "LPegasus / assets/portraits/character-15.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_17.png"
+  },
+  {
+    "key": "U017",
+    "name": "巴卡尼亚",
+    "width": 442,
+    "height": 442,
+    "sha256": "ad617206916a346469ba7d7a625cae722c5c11510575141b3ea93b425511de9e",
+    "source": "LPegasus / assets/portraits/character-16.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_18.png"
+  },
+  {
+    "key": "U018",
+    "name": "西洛可",
+    "width": 440,
+    "height": 440,
+    "sha256": "320da446d1265759956767bca790995c2e2df49bfb550b8c5176145ca8ff0809",
+    "source": "LPegasus / assets/portraits/character-17.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_19.png"
+  },
+  {
+    "key": "U019",
+    "name": "奥琳琵娅",
+    "width": 441,
+    "height": 441,
+    "sha256": "358b3f5dd33f6bb2d0e6053ac411fec4a49e0a8e70de9adf3fb35d23de04d5c3",
+    "source": "LPegasus / assets/portraits/character-18.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_20.png"
+  },
+  {
+    "key": "U020",
+    "name": "穆",
+    "width": 440,
+    "height": 440,
+    "sha256": "d89ad28e827ca38d34257c2434bde62735a6ab6b82bc1369c6b0a73aa23f013d",
+    "source": "LPegasus / assets/portraits/character-19.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_21.png"
+  },
+  {
+    "key": "U021",
+    "name": "贝特兰",
+    "width": 450,
+    "height": 450,
+    "sha256": "9fb251c13773c8aee6234a1a290e4fcdd881b4cdec3c3ea02df9216d6561be44",
+    "source": "LPegasus / assets/portraits/character-20.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_22.png"
+  },
+  {
+    "key": "U022",
+    "name": "谭利穆恩",
+    "width": 450,
+    "height": 450,
+    "sha256": "d35fa958bc4fc9a2b3444da0cbe04d5e6e7b5367bc531278f6d3dbdcc3ed186c",
+    "source": "LPegasus / assets/portraits/character-21.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_23.png"
+  },
+  {
+    "key": "U023",
+    "name": "欧露赫露",
+    "width": 469,
+    "height": 469,
+    "sha256": "1e04207b14df7c7796aff257ec55fe3e9a109fbad23b983ef2770666de05b350",
+    "source": "LPegasus / assets/portraits/character-22.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_24.png"
+  },
+  {
+    "key": "U024",
+    "name": "爱娜特莉亚",
+    "width": 468,
+    "height": 468,
+    "sha256": "d583110a1f6a9f976b929f2c1fcdbe723fa2644a6b71d9a5692c737f0a581352",
+    "source": "LPegasus / assets/portraits/character-23.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_25.png"
+  },
+  {
+    "key": "U025",
+    "name": "盛托利翁",
+    "width": 470,
+    "height": 470,
+    "sha256": "fbf035592485c5a8c252c4f692f830938e9803177dae2b5609261e44e8c6d3d3",
+    "source": "LPegasus / assets/portraits/character-24.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_31.png"
+  },
+  {
+    "key": "U026",
+    "name": "特洛伊亚",
+    "width": 471,
+    "height": 471,
+    "sha256": "1dcfa526f55cd7284bc6c59f8372d8cf575e3eea9f71a2e9570e8a7744b7043c",
+    "source": "LPegasus / assets/portraits/character-25.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_34.png"
+  },
+  {
+    "key": "U027",
+    "name": "红花",
+    "width": 470,
+    "height": 470,
+    "sha256": "223ad0fec110741bd143a4e569d82585fb048cd95125126abe6839e3239ed5ca",
+    "source": "LPegasus / assets/portraits/character-26.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_35.png"
+  },
+  {
+    "key": "U028",
+    "name": "盖茨",
+    "width": 450,
+    "height": 450,
+    "sha256": "2e652d4feb32b1f1554574cc2a32eca9b7ba0a18cdaba07d61d692c33df232ad",
+    "source": "LPegasus / assets/portraits/character-27.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_36.png"
+  },
+  {
+    "key": "U029",
+    "name": "乌修拉",
+    "width": 450,
+    "height": 450,
+    "sha256": "f58cdad995bade7357846de304da6852f30ddad33aee4b9899d8b6582203d266",
+    "source": "LPegasus / assets/portraits/character-28.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_37.png"
+  },
+  {
+    "key": "U030",
+    "name": "迪雅各",
+    "width": 450,
+    "height": 450,
+    "sha256": "12c82174f06d227adb2d723846cb5db117fcedaea2c74307acebc693734fc47a",
+    "source": "LPegasus / assets/portraits/character-29.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_38.png"
+  },
+  {
+    "key": "U031",
+    "name": "沙兰",
+    "width": 450,
+    "height": 450,
+    "sha256": "2c32e7ba65db4c4390101e479e8a31014e9c13e44953d63abbf3a336f335fda2",
+    "source": "LPegasus / assets/portraits/character-30.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_39.png"
+  },
+  {
+    "key": "U032",
+    "name": "丹提",
+    "width": 450,
+    "height": 450,
+    "sha256": "ffdf7a8475c61b2744c827cfe44a431812442fd66dade0f2b913d2e8a6657e26",
+    "source": "LPegasus / assets/portraits/character-31.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_40.png"
+  },
+  {
+    "key": "U033",
+    "name": "希蒙",
+    "width": 450,
+    "height": 450,
+    "sha256": "3551c7eb3d34181378674e2674952051ca91b1ca644feef428ca7973ac482364",
+    "source": "LPegasus / assets/portraits/character-32.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_41.png"
+  },
+  {
+    "key": "U034",
+    "name": "妮涅",
+    "width": 160,
+    "height": 160,
+    "sha256": "19f6bf577ff30a98a3a6a1f8c95098aff8dfaeb5afcd97fe3c8d32a9a99467f5",
+    "source": "LPegasus / assets/portraits/character-33.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_42.png"
+  },
+  {
+    "key": "U035",
+    "name": "哪吒",
+    "width": 160,
+    "height": 160,
+    "sha256": "3e71fd5aec89c570f1930f357c1d6be6f39f7e377028ff5c3b5030a129b7b266",
+    "source": "LPegasus / assets/portraits/character-34.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_43.png"
+  },
+  {
+    "key": "U036",
+    "name": "古扎岚",
+    "width": 426,
+    "height": 426,
+    "sha256": "bbd8c50ebaed2efafd26cdc518d6623363d07e6614d3b4ddc459e71e772acabe",
+    "source": "LPegasus / assets/portraits/character-35.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_44.png"
+  },
+  {
+    "key": "U037",
+    "name": "努蒂奴",
+    "width": 160,
+    "height": 160,
+    "sha256": "b7d619e81c6dd14fcc22190c626638d7f1b1a841d1156a2b86d122118ceb449c",
+    "source": "LPegasus / assets/portraits/character-36.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_45.png"
+  },
+  {
+    "key": "U038",
+    "name": "伊欧",
+    "width": 450,
+    "height": 450,
+    "sha256": "50f33dec4abf901bd2b855a6a0d6510cc7490e6e719657db6b54e8d2b04ae7f6",
+    "source": "LPegasus / assets/portraits/character-37.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_46.png"
+  },
+  {
+    "key": "U039",
+    "name": "卡塔妮雅",
+    "width": 442,
+    "height": 442,
+    "sha256": "50188cca15a3070be086ddf951142def42a4275bc733817d124f3d43280c1abd",
+    "source": "LPegasus / assets/portraits/character-38.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_47.png"
+  },
+  {
+    "key": "U040",
+    "name": "班迪兹",
+    "width": 450,
+    "height": 450,
+    "sha256": "0b8247968a244a44a8938152a6626e2995f1d2a936dee1d56b3d47cbe7f9628f",
+    "source": "LPegasus / assets/portraits/character-39.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_48.png"
+  },
+  {
+    "key": "U041",
+    "name": "亚历珊德拉",
+    "width": 450,
+    "height": 450,
+    "sha256": "0277e56b5fd46030be350849e4a3d6c77b7a16b1ba1affc0da21402b5835fee4",
+    "source": "LPegasus / assets/portraits/character-40.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_49.png"
+  },
+  {
+    "key": "U042",
+    "name": "诺克裘拉",
+    "width": 425,
+    "height": 425,
+    "sha256": "fb9d913fe3bb4f786551de552b60edce83bb30500c52368aec6d74e1f8261133",
+    "source": "LPegasus / assets/portraits/character-41.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_50.png"
+  },
+  {
+    "key": "U043",
+    "name": "杨界",
+    "width": 440,
+    "height": 440,
+    "sha256": "6aa84a7a83fc5bd6b0f89f4b4257207f6d0e50b5ac766c7ce733fc6d312e3bc3",
+    "source": "LPegasus / assets/portraits/character-42.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_51.png"
+  },
+  {
+    "key": "U044",
+    "name": "索绯雅",
+    "width": 450,
+    "height": 450,
+    "sha256": "81fb4d4e0239f146f8ae734275f8c244a87d8ab82341eaadd5fde5dad16d8f63",
+    "source": "LPegasus / assets/portraits/character-43.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_52.png"
+  },
+  {
+    "key": "U045",
+    "name": "努佐",
+    "width": 471,
+    "height": 471,
+    "sha256": "16a946ef12edfad5779544137591d1fcfa2e155042e4fdf4e53cdcfe5135b8bc",
+    "source": "LPegasus / assets/portraits/character-44.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_53.png"
+  },
+  {
+    "key": "U046",
+    "name": "马吉迪",
+    "width": 160,
+    "height": 160,
+    "sha256": "f1535144ad39e710773f9ae5637c20eb72ad766e86f88080c0306a8b445565a4",
+    "source": "LPegasus / assets/portraits/character-45.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_54.png"
+  },
+  {
+    "key": "U047",
+    "name": "札可捏",
+    "width": 160,
+    "height": 160,
+    "sha256": "c46067ba22a7c406ac5ed6121cb8434450369c02c7ef1443aa24f65d69a91217",
+    "source": "LPegasus / assets/portraits/character-46.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_55.png"
+  },
+  {
+    "key": "U048",
+    "name": "哥莱亚斯",
+    "width": 160,
+    "height": 160,
+    "sha256": "787ba970e0ce70b452146b61c4f161a2bb92ffde92e7127bbcc3e3f616b14a34",
+    "source": "LPegasus / assets/portraits/character-47.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_56.png"
+  },
+  {
+    "key": "U049",
+    "name": "杰斯塔",
+    "width": 450,
+    "height": 450,
+    "sha256": "5195fccf879ffe4e1351c6f1c8713622b8ab5d667da1957b14be3a847b44c5b4",
+    "source": "LPegasus / assets/portraits/character-48.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_57.png"
+  },
+  {
+    "key": "U050",
+    "name": "露露蒂雅",
+    "width": 160,
+    "height": 160,
+    "sha256": "f53125cfdc83b7449f115665dffb4d27cbe3e6ece6ef9604d0965b7e416158d9",
+    "source": "LPegasus / assets/portraits/character-49.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_58.png"
+  },
+  {
+    "key": "U051",
+    "name": "绯亚娜",
+    "width": 450,
+    "height": 450,
+    "sha256": "726755b8dc75ffc750750833776af20c2920711b9d93e09a0844fee9d740b91c",
+    "source": "LPegasus / assets/portraits/character-50.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_59.png"
+  },
+  {
+    "key": "U052",
+    "name": "大刀",
+    "width": 160,
+    "height": 160,
+    "sha256": "75f611720efd085e55508ebff17c5dda45954a5940f0b3155615ab15a2b13f68",
+    "source": "LPegasus / assets/portraits/character-51.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_60.png"
+  },
+  {
+    "key": "U053",
+    "name": "哈尔温",
+    "width": 160,
+    "height": 160,
+    "sha256": "7683814f8b44e33b2fa80164f226c963f58c99995e2177761adbaff1eea5b1d8",
+    "source": "LPegasus / assets/portraits/character-52.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_61.png"
+  },
+  {
+    "key": "U054",
+    "name": "西提司",
+    "width": 160,
+    "height": 160,
+    "sha256": "f2fe7a8f2e71336508862420f25ff6bac91f9ca6d82e55b7e7a30a3b117c4c67",
+    "source": "LPegasus / assets/portraits/character-53.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_62.png"
+  },
+  {
+    "key": "U055",
+    "name": "罗蕾塔",
+    "width": 160,
+    "height": 160,
+    "sha256": "a1981477ae03f96827470c87ff3a895630d07f8c79b29008d7339f8d52e8ad05",
+    "source": "LPegasus / assets/portraits/character-54.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_63.png"
+  },
+  {
+    "key": "U056",
+    "name": "内森",
+    "width": 425,
+    "height": 425,
+    "sha256": "fc4f49225c4936573e8cd7262255d12e97a57e0bfaa2a0f4ea089c594ee4c165",
+    "source": "LPegasus / assets/portraits/character-55.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_64.png"
+  },
+  {
+    "key": "U057",
+    "name": "齐利科",
+    "width": 471,
+    "height": 471,
+    "sha256": "46471c4dddae5ca0127bd8a27e77e23cd0961901a815bf9668a6a1c9ef7e4185",
+    "source": "LPegasus / assets/portraits/character-56.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_65.png"
+  },
+  {
+    "key": "U058",
+    "name": "嘉丝敏",
+    "width": 250,
+    "height": 230,
+    "sha256": "223be5beb67da8db6aa18e4f051d27fce78aa4de42e2dd52019d4783d4d23ea1",
+    "source": "LPegasus / assets/portraits/character-57.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_66.png"
+  },
+  {
+    "key": "U059",
+    "name": "奇洛伊卡",
+    "width": 250,
+    "height": 230,
+    "sha256": "d347239ae51a27b381b3238782fb9bf7188e6f65c8be0fc56985c73ce73cf830",
+    "source": "LPegasus / assets/portraits/character-58.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_67.png"
+  },
+  {
+    "key": "U060",
+    "name": "易尼奥尼",
+    "width": 468,
+    "height": 468,
+    "sha256": "97cccce4ff22dd0a9706764c94a5a5060d0455d57d38326671963a5435fafa71",
+    "source": "LPegasus / assets/portraits/character-59.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_68.png"
+  },
+  {
+    "key": "U061",
+    "name": "佩佩",
+    "width": 450,
+    "height": 450,
+    "sha256": "51c6fdc25794337defd95618dbc9f56ec2d223878339709c99e5f03191ca66f4",
+    "source": "LPegasus / assets/portraits/character-60.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_69.png"
+  },
+  {
+    "key": "U062",
+    "name": "亚丝望",
+    "width": 450,
+    "height": 450,
+    "sha256": "4b84a83c6258f5aa193e4feafcca0736f8d3239691d99e44aa354c3dd9f6f846",
+    "source": "LPegasus / assets/portraits/character-61.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_76.png"
+  },
+  {
+    "key": "U063",
+    "name": "塔霍尼雅",
+    "width": 450,
+    "height": 450,
+    "sha256": "2dd080ad178c761e36312c02a09ab4949b6afc3b1a68b94dd0e8c68b22fdb9af",
+    "source": "LPegasus / assets/portraits/character-62.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_77.png"
+  },
+  {
+    "key": "U064",
+    "name": "库拉普卡",
+    "width": 488,
+    "height": 480,
+    "sha256": "6f11f4fb9a1ee4a6c38db6d12e4e4f9e18dd1aad20f7d3bd9d2fa8ce0349a079",
+    "source": "LPegasus / assets/portraits/character-63.png",
+    "page": "https://gamewith.jp/fefw/577115",
+    "url": "https://img.gamewith.jp/article_tools/fefw/gacha/chara_78.png"
+  }
+]

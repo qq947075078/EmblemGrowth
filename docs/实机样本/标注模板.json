@@ -1,0 +1,13 @@
+{
+  "caseId": null, "source": "NS2", "gameVersion": null, "language": null,
+  "chapter": null, "growthMode": null, "unitKey": null, "baseLevel": null,
+  "parentCase": null, "reloadBeforeEvent": null,
+  "events": [{
+    "sequence": 1, "type": null, "job": null, "mount": null, "bond": null,
+    "skills": [], "rates": null, "floor": null, "statsBefore": null, "caps": null,
+    "expectedGains": null, "observedGains": null, "cappedStats": [],
+    "examPassed": null, "examCorrection": null, "image": null,
+    "imageSize": null, "statBoxes": {}, "notes": ""
+  }],
+  "reviewed": false, "split": null
+}

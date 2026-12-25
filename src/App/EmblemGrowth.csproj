@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <UseAppHost>false</UseAppHost>
+    <UseDefaultPublishRuntimeIdentifier>false</UseDefaultPublishRuntimeIdentifier>
+    <UseCurrentRuntimeIdentifier>false</UseCurrentRuntimeIdentifier>
+    <RuntimeIdentifiers Condition="'$(TargetAbi)'==''">android-arm64;android-x64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(TargetAbi)'=='arm64'">android-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(TargetAbi)'=='x64'">android-x64</RuntimeIdentifiers>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <OutputType>Exe</OutputType>
+    <ApplicationTitle>纹章助手</ApplicationTitle>
+    <ApplicationId>studio.emblem.growth</ApplicationId>
+    <ApplicationDisplayVersion>1.2.4</ApplicationDisplayVersion>
+    <ApplicationVersion>22</ApplicationVersion>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <AndroidUseSharedRuntime>false</AndroidUseSharedRuntime>
+    <UseCurrentRuntimeIdentifier>false</UseCurrentRuntimeIdentifier>
+    <EnableLLVM Condition="'$(Configuration)'=='Release'">true</EnableLLVM>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <AndroidManifest>AndroidManifest.xml</AndroidManifest>
+  </PropertyGroup>
+  <Target Name="_FilterAppAotAssemblies" AfterTargets="_AndroidAotInputs" Condition="'$(AotAssemblies)'=='true'">
+    <ItemGroup>
+      <_AndroidAotInputs Remove="@(_AndroidAotInputs)" Condition="'%(Filename)' != 'Core' and '%(Filename)' != 'EmblemGrowth'" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj"/>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.0"/>
+    <AndroidAsset Include="Portraits/*.png" LogicalName="portraits/%(Filename)%(Extension)"/>
+    <EmbeddedResource Include="*.js" LogicalName="%(Filename)%(Extension)"/>
+    <EmbeddedResource Include="dashboard.css" LogicalName="dashboard.css"/>
+    <EmbeddedResource Include="index.html" LogicalName="app.html"/>
+    <EmbeddedResource Include="../Core/Upstream/LICENSE" LogicalName="LICENSE"/>
+  </ItemGroup>
+</Project>

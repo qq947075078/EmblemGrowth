@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>纹章助手 · 成长工坊 — 1080p60 8-Act Tutorial & Promo Stage</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: #071918;
+    color: #f6f3ea;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+  }
+
+  #bgCanvas {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    z-index: 0;
+  }
+
+  /* Top 8-Chapter Progress Header */
+  #topBar {
+    position: absolute;
+    top: 28px;
+    left: 64px;
+    right: 64px;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    z-index: 20;
+  }
+  .brandPill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 16px 7px 11px;
+    border-radius: 999px;
+    background: rgba(13, 44, 41, 0.82);
+    border: 1px solid rgba(231, 194, 132, 0.38);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    flex: none;
+  }
+  .brandPill img {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 6px rgba(231, 194, 132, 0.35));
+  }
+  .brandPill b {
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: #f3d79e;
+  }
+  .brandPill span {
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(22, 102, 83, 0.5);
+    color: #c8efe0;
+    border: 1px solid rgba(134, 206, 181, 0.32);
+  }
+
+  #chapters {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 7px;
+  }
+  .chap {
+    position: relative;
+    padding: 7px 8px 10px;
+    border-radius: 10px;
+    background: rgba(12, 37, 35, 0.58);
+    border: 1px solid rgba(231, 194, 132, 0.14);
+    overflow: hidden;
+  }
+  .chap.active {
+    background: rgba(20, 68, 60, 0.84);
+    border-color: rgba(231, 194, 132, 0.58);
+  }
+  .chap .cLabel {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: #9ab7ae;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chap.active .cLabel {
+    color: #fff5dc;
+    font-weight: 700;
+  }
+  .chap .cNum {
+    color: #e7c284;
+    font-weight: 700;
+    font-family: Georgia, serif;
+  }
+  .chap .cTrack {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.07);
+  }
+  .chap .cFill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #24a17e, #f0cf92);
+  }
+
+  /* Left Editorial & Onboarding Stepper Column */
+  #leftCol {
+    position: absolute;
+    left: 76px;
+    top: 122px;
+    width: 730px;
+    bottom: 118px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  /* 4-Step Tutorial Progress Pill Bar */
+  #stepRibbon {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  #stepRibbon[hidden] { display: none !important; }
+  .stepDot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 99px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: rgba(14, 45, 42, 0.72);
+    border: 1px solid rgba(231, 194, 132, 0.18);
+    color: #8fb1a7;
+  }
+  .stepDot.done {
+    color: #bfe8d8;
+    border-color: rgba(46, 168, 132, 0.45);
+    background: rgba(18, 72, 58, 0.55);
+  }
+  .stepDot.current {
+    background: linear-gradient(90deg, #196b56, #218368);
+    border-color: #f0cf92;
+    color: #fffdf5;
+    box-shadow: 0 4px 14px rgba(231, 194, 132, 0.22);
+  }
+
+  .eyebrowTag {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    align-self: flex-start;
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(231, 194, 132, 0.20), rgba(22, 102, 83, 0.25));
+    border: 1px solid rgba(231, 194, 132, 0.48);
+    color: #f4d699;
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    margin-bottom: 16px;
+  }
+  .eyebrowTag i {
+    font-style: normal;
+    font-family: Georgia, serif;
+    color: #ffffff;
+    background: rgba(231, 194, 132, 0.28);
+    padding: 1px 8px;
+    border-radius: 99px;
+    font-size: 12.5px;
+  }
+  #heroTitle {
+    font-size: 50px;
+    line-height: 1.18;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: #fffdf7;
+    text-shadow: 0 6px 28px rgba(0, 0, 0, 0.45);
+    margin-bottom: 15px;
+  }
+  #heroTitle .gold {
+    background: linear-gradient(135deg, #fff1cc 0%, #e9c17a 52%, #cf9b46 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #heroSub {
+    font-size: 19.5px;
+    line-height: 1.56;
+    color: #c3ddd5;
+    margin-bottom: 24px;
+    max-width: 685px;
+  }
+
+  #featureStack {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    max-width: 675px;
+  }
+  .featCard {
+    display: flex;
+    align-items: center;
+    gap: 17px;
+    padding: 15px 20px;
+    border-radius: 17px;
+    background: linear-gradient(135deg, rgba(17, 56, 52, 0.85), rgba(10, 33, 31, 0.80));
+    border: 1px solid rgba(231, 194, 132, 0.24);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+  }
+  .featCard.highlight {
+    border-color: rgba(240, 207, 146, 0.70);
+    background: linear-gradient(135deg, rgba(25, 84, 71, 0.92), rgba(15, 48, 44, 0.89));
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34), 0 0 22px rgba(231, 194, 132, 0.14);
+  }
+  .featIcon {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 35% 30%, rgba(240, 207, 146, 0.32), rgba(22, 102, 83, 0.35));
+    border: 1px solid rgba(231, 194, 132, 0.45);
+    color: #f5d89c;
+  }
+  .featIcon svg {
+    width: 24px;
+    height: 24px;
+    stroke: #f5d89c;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .featBody { flex: 1; min-width: 0; }
+  .featBody b {
+    display: block;
+    font-size: 19px;
+    color: #fff9ec;
+    margin-bottom: 2px;
+  }
+  .featBody span {
+    display: block;
+    font-size: 14px;
+    color: #a9cac0;
+  }
+  .featMetric {
+    font-family: Georgia, "Microsoft YaHei", serif;
+    font-size: 24px;
+    font-weight: 800;
+    color: #f2cf8d;
+    white-space: nowrap;
+  }
+
+  /* Right Device Showcase Stage */
+  #rightStage {
+    position: absolute;
+    left: 825px;
+    top: 102px;
+    width: 1040px;
+    height: 865px;
+    z-index: 12;
+  }
+
+  .phoneMock {
+    position: absolute;
+    width: 376px;
+    height: 796px;
+    border-radius: 45px;
+    padding: 11px;
+    background: linear-gradient(145deg, #2d4e4a 0%, #102524 45%, #091616 100%);
+    box-shadow:
+      0 28px 66px rgba(0, 0, 0, 0.62),
+      0 0 0 1.5px rgba(231, 194, 132, 0.45),
+      inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+    will-change: transform, opacity;
+  }
+  .phoneMock.landscape {
+    width: 720px;
+    height: 424px;
+    border-radius: 34px;
+    padding: 10px;
+  }
+  .phoneScreen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 35px;
+    overflow: hidden;
+    background: #f3f1e8;
+  }
+  .phoneMock.landscape .phoneScreen { border-radius: 25px; }
+  .phoneNotch {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 74px;
+    height: 17px;
+    border-radius: 99px;
+    background: #081515;
+    z-index: 8;
+    opacity: 0.72;
+  }
+  .phoneMock.landscape .phoneNotch { display: none; }
+  .screenImg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
+    display: block;
+    transform-origin: top left;
+  }
+
+  .tapRipple {
+    position: absolute;
+    width: 66px;
+    height: 66px;
+    margin-left: -33px;
+    margin-top: -33px;
+    border-radius: 50%;
+    border: 3px solid #f5d38e;
+    background: radial-gradient(circle, rgba(245, 211, 142, 0.50) 0%, rgba(22, 102, 83, 0.0) 72%);
+    box-shadow: 0 0 20px rgba(245, 211, 142, 0.75);
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  .calloutBadge {
+    position: absolute;
+    padding: 12px 22px;
+    border-radius: 16px;
+    background: rgba(10, 36, 34, 0.94);
+    border: 1.5px solid rgba(240, 207, 146, 0.78);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.54), 0 0 24px rgba(231, 194, 132, 0.22);
+    color: #fff8e8;
+    z-index: 30;
+    pointer-events: none;
+  }
+  .calloutBadge small {
+    display: block;
+    font-size: 12px;
+    color: #e7c284;
+    font-weight: 700;
+    letter-spacing: 1px;
+    margin-bottom: 3px;
+  }
+  .calloutBadge b { font-size: 18.5px; color: #ffffff; }
+  .calloutBadge em {
+    font-style: normal;
+    color: #6ff0c6;
+    font-weight: 800;
+    margin-left: 7px;
+  }
+
+  #crestHero {
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    z-index: 24;
+  }
+  #crestHero img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 30px rgba(231, 194, 132, 0.35));
+  }
+
+  /* Bilibili Interactive Triple-Like + DM CTA Card (Act 8 Finale) */
+  #biliCtaCard {
+    position: absolute;
+    left: 60px;
+    top: 470px;
+    width: 890px;
+    padding: 28px 34px 30px;
+    border-radius: 28px;
+    background: linear-gradient(135deg, rgba(13, 47, 43, 0.97) 0%, rgba(7, 26, 25, 0.98) 100%);
+    border: 2px solid rgba(242, 207, 141, 0.85);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72), 0 0 48px rgba(231, 194, 132, 0.25);
+    z-index: 35;
+    text-align: center;
+  }
+  .biliTopTag {
+    display: inline-block;
+    padding: 5px 16px;
+    border-radius: 99px;
+    background: rgba(231, 194, 132, 0.2);
+    border: 1px solid rgba(231, 194, 132, 0.5);
+    color: #f6d99c;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    margin-bottom: 18px;
+  }
+  .tripleRow {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 46px;
+    margin-bottom: 22px;
+  }
+  .triItem {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .triCircle {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(20, 65, 58, 0.75);
+    border: 2px solid rgba(231, 194, 132, 0.35);
+    transition: none;
+  }
+  .triCircle svg {
+    width: 40px;
+    height: 40px;
+    fill: rgba(244, 214, 153, 0.35);
+    stroke: #f4d699;
+    stroke-width: 1.6;
+  }
+  .triItem.lit .triCircle {
+    background: radial-gradient(circle at 35% 30%, #ffe6a8 0%, #dfa64b 65%, #a8711e 100%);
+    border-color: #fff6dc;
+    box-shadow: 0 0 32px rgba(245, 204, 120, 0.85);
+  }
+  .triItem.lit .triCircle svg {
+    fill: #10322f;
+    stroke: #10322f;
+  }
+  .triItem span {
+    font-size: 16px;
+    font-weight: 700;
+    color: #c5dfd7;
+  }
+  .triItem.lit span {
+    color: #ffe3a3;
+  }
+  .dmBanner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 15px 26px;
+    border-radius: 18px;
+    background: linear-gradient(90deg, #166853, #1e876c, #166853);
+    border: 1.5px solid #f3d497;
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+  }
+  .dmBanner svg {
+    width: 26px;
+    height: 26px;
+    stroke: #ffe5a8;
+    fill: none;
+    stroke-width: 2.2;
+  }
+
+  /* Subtitle Overlay Bar */
+  #subtitleWrap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 28px;
+    display: flex;
+    justify-content: center;
+    z-index: 50;
+    pointer-events: none;
+  }
+  #subtitlePill {
+    padding: 12px 34px;
+    border-radius: 999px;
+    background: rgba(6, 22, 21, 0.90);
+    border: 1.5px solid rgba(231, 194, 132, 0.50);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    color: #fffdf6;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+    max-width: 1620px;
+    text-align: center;
+  }
+
+  /* Cover Mode (1920x1080 High-CTR Bilibili Thumbnail) */
+  body.coverMode #topBar,
+  body.coverMode #stepRibbon,
+  body.coverMode #subtitleWrap { display: none !important; }
+  body.coverMode #leftCol {
+    top: 76px;
+    bottom: 76px;
+    left: 84px;
+    width: 840px;
+  }
+  body.coverMode #heroTitle {
+    font-size: 70px;
+    line-height: 1.14;
+    margin-bottom: 20px;
+  }
+  body.coverMode #heroSub {
+    font-size: 23.5px;
+    max-width: 800px;
+    white-space: nowrap;
+    color: #e6f4ee;
+    font-weight: 600;
+  }
+  body.coverMode .eyebrowTag {
+    font-size: 20px;
+    padding: 10px 22px;
+  }
+
+  /* Subtitle-Only Transparent Render Mode */
+  body.subOnlyMode,
+  body.subOnlyMode #stage { background: transparent !important; }
+  body.subOnlyMode #bgCanvas,
+  body.subOnlyMode #topBar,
+  body.subOnlyMode #leftCol,
+  body.subOnlyMode #rightStage { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bgCanvas" width="1920" height="1080"></canvas>
+
+  <div id="topBar">
+    <div class="brandPill">
+      <img id="brandIcon" src="../../out/appicon-fg.png" alt="">
+      <b>纹章助手 · 成长工坊</b>
+      <span>《火焰纹章-万紫千红》离线工具</span>
+    </div>
+    <div id="chapters"></div>
+  </div>
+
+  <div id="leftCol">
+    <div id="stepRibbon" hidden></div>
+    <div class="eyebrowTag" id="eyebrowTag"><i id="actNum">01</i><span id="eyebrowText">《火焰纹章-万紫千红》专属离线工具</span></div>
+    <h1 id="heroTitle">纹章助手 · <span class="gold">成长工坊</span></h1>
+    <p id="heroSub"></p>
+    <div id="featureStack"></div>
+  </div>
+
+  <div id="rightStage"></div>
+
+  <div id="subtitleWrap">
+    <div id="subtitlePill"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const params = new URLSearchParams(location.search);
+const SHOW_SUBS = params.get('subs') !== '0';
+const SUB_ONLY = params.get('subOnly') === '1';
+const COVER_MODE = params.get('cover') === '1';
+
+if (SUB_ONLY) document.body.classList.add('subOnlyMode');
+if (COVER_MODE) document.body.classList.add('coverMode');
+if (!SHOW_SUBS && !SUB_ONLY) document.getElementById('subtitleWrap').style.display = 'none';
+
+const CHAPTER_NAMES = [
+  '痛点引入',
+  'Step1 建档',
+  'Step2 录级',
+  'Step3 反解',
+  '配装与推演',
+  'Step4 跟进',
+  '全队分证',
+  '三连领取'
+];
+
+const chaptersEl = document.getElementById('chapters');
+CHAPTER_NAMES.forEach((name, idx) => {
+  const div = document.createElement('div');
+  div.className = 'chap';
+  div.innerHTML = `<div class="cLabel"><span class="cNum">0${idx + 1}</span><span>${name}</span></div><div class="cTrack"><div class="cFill"></div></div>`;
+  chaptersEl.appendChild(div);
+});
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a || 1e-6), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+const easeOutBack = t => {
+  const x = clamp(t, 0, 1);
+  const c1 = 1.55, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const SCREEN_FILES = {
+  s1: '../../out/promo/screens/s1_home_observe.png',
+  s2a: '../../out/promo/screens/s2a_roster_picker.png',
+  s2b: '../../out/promo/screens/s2b_job_picker.png',
+  s2c: '../../out/promo/screens/s2c_setup_rates.png',
+  s3a: '../../out/promo/screens/s3a_record_tap.png',
+  s3b: '../../out/promo/screens/s3b_ocr_batch.png',
+  s4a: '../../out/promo/screens/s4a_solve_unique.png',
+  s4b: '../../out/promo/screens/s4b_position_picker.png',
+  s4c: '../../out/promo/screens/s4c_home_verified.png',
+  s5a: '../../out/promo/screens/s5a_outfits_rank.png',
+  s5b: '../../out/promo/screens/s5b_manual_raw.png',
+  s5c: '../../out/promo/screens/s5c_manual_exam.png',
+  s5d: '../../out/promo/screens/s5d_manual_totals.png',
+  s6a: '../../out/promo/screens/s6a_training_goal.png',
+  s6b: '../../out/promo/screens/s6b_home_step.png',
+  s6c: '../../out/promo/screens/s6c_fix_modal.png',
+  s7a: '../../out/promo/screens/s7a_team_ledger.png',
+  s7b: '../../out/promo/screens/s7b_team_alloc.png',
+  s8a: '../../out/promo/screens/s8a_settings_backup.png',
+  s8b: '../../out/promo/screens/s8b_home_dark.png',
+  s8c: '../../out/promo/screens/s8c_home_landscape.png',
+  crest: '../../out/appicon-fg.png'
+};
+
+window.__preloadImages = async function() {
+  await Promise.all(Object.values(SCREEN_FILES).map(url => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => img.decode().then(resolve, resolve);
+    img.onerror = () => reject(new Error('Failed image: ' + url));
+    img.src = url;
+  })));
+};
+
+const bgCanvas = document.getElementById('bgCanvas');
+const ctx = bgCanvas.getContext('2d');
+const MOTES = Array.from({ length: 44 }, (_, i) => ({
+  x0: ((i * 173 + 91) % 1920),
+  y0: ((i * 251 + 47) % 1080),
+  r: 1.2 + (i % 4) * 0.8,
+  spd: 13 + (i % 5) * 6.5,
+  phase: i * 0.91
+}));
+
+function drawBackground(t) {
+  const g = ctx.createLinearGradient(0, 0, 1920, 1080);
+  g.addColorStop(0, '#061615');
+  g.addColorStop(0.52, '#0d2b28');
+  g.addColorStop(1, '#071918');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1920, 1080);
+
+  const gx = 1320 + Math.sin(t * 0.42) * 70;
+  const gy = 520 + Math.cos(t * 0.32) * 50;
+  const rg = ctx.createRadialGradient(gx, gy, 40, gx, gy, 620);
+  rg.addColorStop(0, 'rgba(34, 130, 104, 0.27)');
+  rg.addColorStop(0.48, 'rgba(231, 194, 132, 0.09)');
+  rg.addColorStop(1, 'rgba(7, 25, 24, 0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, 1920, 1080);
+
+  ctx.strokeStyle = 'rgba(231, 194, 132, 0.03)';
+  ctx.lineWidth = 1;
+  for (let x = 80; x < 1920; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1080); ctx.stroke(); }
+  for (let y = 80; y < 1080; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1920, y); ctx.stroke(); }
+
+  ctx.save();
+  ctx.translate(1335, 535);
+  for (let idx = 0; idx < 3; idx++) {
+    const rad = 245 + idx * 112;
+    ctx.save();
+    ctx.rotate(t * (idx % 2 === 0 ? 0.048 : -0.036) + idx * 0.6);
+    ctx.strokeStyle = idx === 1 ? 'rgba(231, 194, 132, 0.15)' : 'rgba(231, 194, 132, 0.08)';
+    ctx.lineWidth = idx === 1 ? 1.5 : 1;
+    if (idx === 2) ctx.setLineDash([8, 12]);
+    ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(240, 207, 146, 0.34)';
+    for (let k = 0; k < 4; k++) {
+      const ang = k * Math.PI * 0.5;
+      ctx.beginPath(); ctx.arc(Math.cos(ang) * rad, Math.sin(ang) * rad, 3.0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  for (const m of MOTES) {
+    const y = (m.y0 - (t * m.spd) % 1120 + 1120) % 1120 - 20;
+    const x = m.x0 + Math.sin(t * 0.85 + m.phase) * 16;
+    const alpha = 0.15 + 0.21 * (0.5 + 0.5 * Math.sin(t * 1.6 + m.phase));
+    ctx.fillStyle = `rgba(242, 209, 148, ${alpha.toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(x, y, m.r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+const ICONS = {
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8Z"/></svg>',
+  sword: '<svg viewBox="0 0 24 24"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
+  help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  chart: '<svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+  target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+  swap: '<svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>',
+  award: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>',
+  hand: '<svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+  undo: '<svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>',
+  users: '<svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  branch: '<svg viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  db: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
+  userPlus: '<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+  mail: '<svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
+  biliLike: '<svg viewBox="0 0 24 24"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>',
+  biliCoin: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 9.5h7M12 7v10M9 14.5a3 3 0 0 0 6 0"/></svg>',
+  biliStar: '<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+};
+
+const ACT_EDITORIAL = [
+  {
+    step: 0,
+    titleHTML: '《火焰纹章-万紫千红》<br>告别盲凹 · <span class="gold">成长工坊</span>',
+    sub: '专为《火焰纹章-万紫千红》随机成长模式打造的 Android 纯离线凹点与全队养成神器，把每一次升级和转职证算到极致！',
+    cards: [
+      { icon: ICONS.spark, title: '锁定唯一随机成长种子', desc: '告别深夜反复读档盲凹与手抄 Excel 表格', metric: '21.4 亿', hi: true },
+      { icon: ICONS.sword, title: '全角色 · 全阶兵种 · 坐骑库', desc: '内置 64 角色、59 兵种、22 坐骑与战车/战象修正', metric: '全资料库' },
+      { icon: ICONS.shield, title: '不连主机 · 不读游戏存档', desc: '手机放在手边即可配合实机轻松养出满绿字神将', metric: '100% 离线' }
+    ]
+  },
+  {
+    step: 1,
+    titleHTML: '第 1 步：<span class="gold">建立角色档案</span><br>自动核算九维成长率',
+    sub: '进入「队伍 → ＋ 新建」，搜索中文名选好角色、当前职业、坐骑与友好度，系统自动合并基础值与职业补正。',
+    cards: [
+      { icon: ICONS.userPlus, title: '64 名角色中文秒搜', desc: '兼容社区新旧译名与自定义昵称，最近使用置顶', metric: 'Step 1', hi: true },
+      { icon: ICONS.sword, title: '六阶兵种 + 坐骑友好度 0–5', desc: '自动过滤性别与步行限制，关联可用坐骑修正', metric: '精准匹配' },
+      { icon: ICONS.chart, title: '起始等级 & 保底自动算率', desc: '前两部自动带入至少 2 项保底，支持手工微调修正', metric: '一键建档' }
+    ]
+  },
+  {
+    step: 2,
+    titleHTML: '第 2 步：<span class="gold">记录 5–6 级成长</span><br>或离线批量导入截图',
+    sub: '游戏内保持同一职业与坐骑连升 5–6 级（期间不穿插资格考试、不触顶），手点九宫格或批量导图皆可。',
+    cards: [
+      { icon: ICONS.hand, title: '九宫格极速点按录入', desc: '点 1 下 +1、点 2 下 +2，没看清长按标「未知 ?」', metric: 'Step 2', hi: true },
+      { icon: ICONS.camera, title: '实机升级截图离线批量识别', desc: '内置 NS2 16:9 结算预设，自动排序并检出重复与缺级', metric: '批量导图', hi: true },
+      { icon: ICONS.help, title: '低置信度绝不预测乱填', desc: '遮挡或模糊格强制标为 ? 交由本人核对，确保反解准确', metric: '0 误导' }
+    ]
+  },
+  {
+    step: 3,
+    titleHTML: '第 3 步：<span class="gold">秒解 21.4 亿种子</span><br>读档或续玩无缝衔接',
+    sub: '开启最高 6 线程高性能反解锁定唯一候选；不管你实机已读档回观测前，还是保留升级继续玩都能一键对齐。',
+    cards: [
+      { icon: ICONS.bolt, title: '1 / 2 / 4 / 6 线程多档引擎', desc: '支持切后台自动暂停分段保存，下次打开直接续算', metric: 'Step 3', hi: true },
+      { icon: ICONS.help, title: '错录与漏考智能疑点诊断', desc: '无解时自动排查单次错录、速技互换或中间漏考', metric: '智能排障' },
+      { icon: ICONS.branch, title: '双读档位置自由选择', desc: '「回到观测前 Lv.8」或「保留升级从 Lv.14 继续」任选', metric: '无缝衔接', hi: true }
+    ]
+  },
+  {
+    step: 0,
+    titleHTML: '进阶玩法：<span class="gold">零消耗配装</span><br>& 独立手动推演工作台',
+    sub: '缺证时一键横评已有职业与坐骑零消耗最高分；或展开 10–30 级原始成长表，行前插考跳过低谷、行内换职对照！',
+    cards: [
+      { icon: ICONS.swap, title: '零消耗配装方案排名', desc: '不花一张转职证，找出当前已解锁兵种+坐骑最优解', metric: '0 证白嫖' },
+      { icon: ICONS.target, title: '手动推演 · 行前插考跳低谷', desc: '哪级拉胯就在哪级前插考推进随机数，实时顺延重算', metric: '+58 点', hi: true },
+      { icon: ICONS.chart, title: '加点情况 / 总体数值双视图', desc: '预览全程零扣证、不推进种子，调满意再一键采用', metric: '全景掌控' }
+    ]
+  },
+  {
+    step: 4,
+    titleHTML: '第 4 步：<span class="gold">锁定必达目标</span><br>首页常亮单手防翻车',
+    sub: '套用养成模板并勾选力量/速度「必达」搜出最省证路线；回首页开启常亮单手逐步确认，漏记考试也能反推补救！',
+    cards: [
+      { icon: ICONS.award, title: '必达属性零缺口自动搜路线', desc: '原装直升 / 换装不考 / 预算内最省证三方案同屏对比', metric: 'Step 4', hi: true },
+      { icon: ICONS.hand, title: '实战屏幕常亮 + 底部单手键', desc: '游戏做完一步点一次确认，支持触感轻振反馈', metric: '单手跟进' },
+      { icon: ICONS.undo, title: '实机不符反推 & 一键撤回', desc: '智能核对最多 8 次漏记考试，单步撤回原子恢复面板', metric: '防翻车', hi: true }
+    ]
+  },
+  {
+    step: 0,
+    titleHTML: '<span class="gold">全队共享证书</span>最优分配<br>多周目 · 试算分支隔离',
+    sub: '开启分支共享证书账本，锁定主力核心一键算出全队净收益最高分证方案；试算分支独立实验绝不扣正式证！',
+    cards: [
+      { icon: ICONS.users, title: '全队共享转职证分配器', desc: '四阶普通证 + 战象证独立约束，算清每张证的机会成本', metric: '净增 +11', hi: true },
+      { icon: ICONS.branch, title: '多周目 & 零扣证试算分支', desc: '新周目空白隔离，试算分支随便折腾不污染正式库存', metric: '账本隔离' },
+      { icon: ICONS.pin, title: '80 自动检查点 + 关键标记', desc: '随时预览影响范围，整队一键回溯决战前存档点', metric: '80 节点' }
+    ]
+  },
+  {
+    step: 0,
+    titleHTML: '纯离线安全 · <span class="gold">一键三连</span><br>私信 UP 主免费领体验',
+    sub: '0 联网权限、无广告无云端、SQLite 防强杀存储与 JSON 备份导出。想在《火焰纹章-万紫千红》轻松毕业？快来体验！',
+    cards: [
+      { icon: ICONS.lock, title: '0 联网权限 · WebView 全局禁网', desc: '飞行模式满速运行，20 重自动快照 + 本地 JSON 自由导出', metric: '纯粹安全' },
+      { icon: ICONS.biliStar, title: '长按点赞 · 一键三连支持', desc: '你的点赞、投币与收藏是工具持续更新的最大动力', metric: '一键三连', hi: true },
+      { icon: ICONS.mail, title: '私信 UP 主获取安卓体验包', desc: '三连后直接私信 UP 主即可领取离线安装包上手体验！', metric: '私信即领', hi: true }
+    ]
+  }
+];
+
+const STEP_LABELS = ['1 建档选人', '2 录5-6级/导图', '3 反解锁种子', '4 规划&单手确认'];
+
+function updateStepRibbon(activeStep) {
+  const rib = document.getElementById('stepRibbon');
+  if (!activeStep) {
+    rib.hidden = true;
+    return;
+  }
+  rib.hidden = false;
+  rib.innerHTML = STEP_LABELS.map((lbl, i) => {
+    const st = i + 1;
+    const cls = st === activeStep ? 'stepDot current' : st < activeStep ? 'stepDot done' : 'stepDot';
+    return `<div class="${cls}">${st < activeStep ? '✓ ' : ''}${lbl}</div>`;
+  }).join('');
+}
+
+function phoneHTML(id, imgKey, extraClass = '') {
+  return `<div class="phoneMock ${extraClass}" id="${id}">
+    <div class="phoneScreen">
+      <div class="phoneNotch"></div>
+      <img class="screenImg" src="${SCREEN_FILES[imgKey]}" alt="">
+      <div class="tapRipple" style="display:none"></div>
+    </div>
+  </div>`;
+}
+
+function setTap(phoneEl, show, rx, ry, pulse) {
+  const rip = phoneEl.querySelector('.tapRipple');
+  if (!rip) return;
+  if (!show) { rip.style.display = 'none'; return; }
+  rip.style.display = 'block';
+  rip.style.left = (rx * 100).toFixed(1) + '%';
+  rip.style.top = (ry * 100).toFixed(1) + '%';
+  const s = 0.55 + pulse * 0.85;
+  const op = Math.sin(clamp(pulse, 0, 1) * Math.PI);
+  rip.style.transform = `scale(${s.toFixed(3)})`;
+  rip.style.opacity = op.toFixed(3);
+}
+
+let currentActDom = -1;
+const rightStage = document.getElementById('rightStage');
+
+function mountActStage(actIdx) {
+  if (currentActDom === actIdx) return;
+  currentActDom = actIdx;
+
+  const ed = ACT_EDITORIAL[actIdx];
+  updateStepRibbon(ed.step);
+  document.getElementById('actNum').textContent = '0' + (actIdx + 1);
+  document.getElementById('heroTitle').innerHTML = ed.titleHTML;
+  document.getElementById('heroSub').textContent = ed.sub;
+  document.getElementById('featureStack').innerHTML = ed.cards.map((c, idx) => `
+    <div class="featCard ${c.hi ? 'highlight' : ''}" id="fc_${idx}">
+      <div class="featIcon">${c.icon}</div>
+      <div class="featBody"><b>${c.title}</b><span>${c.desc}</span></div>
+      <div class="featMetric">${c.metric}</div>
+    </div>
+  `).join('');
+
+  if (actIdx === 0) {
+    rightStage.innerHTML = `
+      <div id="crestHero"><img src="${SCREEN_FILES.crest}" alt=""></div>
+      ${phoneHTML('pA', 's1')}
+      ${phoneHTML('pB', 's4c')}
+      <div class="calloutBadge" id="cb1"><small>✦ 《火焰纹章-万紫千红》随机成长</small><b>唯一候选种子 1266728945</b><em>满绿字养成</em></div>
+    `;
+  } else if (actIdx === 1) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pA', 's2a')}
+      ${phoneHTML('pB', 's2b')}
+      ${phoneHTML('pC', 's2c')}
+      <div class="calloutBadge" id="cb1"><small>✦ 上手第 1 步 · 快速建档</small><b id="cb1Title">64 名角色中文检索</b><em id="cb1Em">自动算成长率</em></div>
+    `;
+  } else if (actIdx === 2) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pA', 's3a')}
+      ${phoneHTML('pB', 's3b')}
+      <div class="calloutBadge" id="cb1"><small>✦ 上手第 2 步 · 两种录入方式</small><b id="cb1Title">九宫格点按 +1 / +2 / 长按 ?</b><em id="cb1Em">支持截图批导</em></div>
+    `;
+  } else if (actIdx === 3) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pA', 's4a')}
+      ${phoneHTML('pB', 's4b')}
+      <div class="calloutBadge" id="cb1"><small>✦ 上手第 3 步 · 进度衔接</small><b>读档回观测前 / 保留升级继续玩</b><em>双模式任选</em></div>
+    `;
+  } else if (actIdx === 4) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pOut', 's5a')}
+      ${phoneHTML('pRaw', 's5b')}
+      ${phoneHTML('pExm', 's5c')}
+      ${phoneHTML('pTot', 's5d')}
+      <div class="calloutBadge" id="cb1"><small>✦ 零耗证配装 & 手动推演</small><b id="cb1Title">零消耗配装对比：战车兵 +6 分</b><em id="cb1Em">白嫖最优解</em></div>
+    `;
+  } else if (actIdx === 5) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pA', 's6a')}
+      ${phoneHTML('pB', 's6b')}
+      ${phoneHTML('pC', 's6c')}
+      <div class="calloutBadge" id="cb1"><small>✦ 上手第 4 步 · 实战跟进</small><b>必达目标 0 缺口 · 漏考智能反推</b><em>一键撤回</em></div>
+    `;
+  } else if (actIdx === 6) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pA', 's7a')}
+      ${phoneHTML('pB', 's7b')}
+      <div class="calloutBadge" id="cb1"><small>✦ 全队共享证书账本</small><b>全队综合推荐总分 64</b><em>净增 +11 分</em></div>
+    `;
+  } else if (actIdx === 7) {
+    rightStage.innerHTML = `
+      ${phoneHTML('pLand', 's8c', 'landscape')}
+      ${phoneHTML('pSet', 's8a')}
+      ${phoneHTML('pDark', 's8b')}
+      <div id="biliCtaCard">
+        <div class="biliTopTag">✦ 《火焰纹章-万紫千红》纯离线凹点神器 · 体验获取方式 ✦</div>
+        <div class="tripleRow">
+          <div class="triItem" id="tri0"><div class="triCircle">${ICONS.biliLike}</div><span>长按点赞</span></div>
+          <div class="triItem" id="tri1"><div class="triCircle">${ICONS.biliCoin}</div><span>投币支持</span></div>
+          <div class="triItem" id="tri2"><div class="triCircle">${ICONS.biliStar}</div><span>收藏备用</span></div>
+        </div>
+        <div class="dmBanner">${ICONS.mail}<span>一键三连后，直接【私信 UP 主】免费领取安卓体验包！</span></div>
+      </div>
+    `;
+  }
+}
+
+window.renderCover = function() {
+  drawBackground(2.4);
+  document.getElementById('actNum').textContent = '保姆级教程';
+  document.getElementById('eyebrowText').textContent = '《火焰纹章-万紫千红》随机成长 · 纯离线凹点神器';
+  document.getElementById('heroTitle').innerHTML = '告别盲凹坐牢！<br><span class="gold">纹章助手 · 成长工坊</span>';
+  document.getElementById('heroSub').textContent = '21亿种子反解 · 截图识别 · 手动插考推演 · 全队分证 · 上手实操指南';
+  document.getElementById('featureStack').innerHTML = `
+    <div class="featCard highlight">
+      <div class="featIcon">${ICONS.bolt}</div>
+      <div class="featBody"><b>4 步极速上手 · 不连主机不读存档</b><span>录 5–6 级或导入截图秒锁唯一种子 · 读档/续玩无缝衔接</span></div>
+      <div class="featMetric">6 线程</div>
+    </div>
+    <div class="featCard highlight">
+      <div class="featIcon">${ICONS.chart}</div>
+      <div class="featBody"><b>手动插考换职推演 & 全队共享分证</b><span>必达目标零缺口 · 漏考反推防翻车 · 三连私信免费体验</span></div>
+      <div class="featMetric">0 联网</div>
+    </div>
+  `;
+  rightStage.innerHTML = `
+    ${phoneHTML('cBack1', 's3b')}
+    ${phoneHTML('cBack2', 's7b')}
+    ${phoneHTML('cFront', 's5d')}
+    <div id="crestHero"><img src="${SCREEN_FILES.crest}" alt=""></div>
+  `;
+  const b1 = document.getElementById('cBack1');
+  const b2 = document.getElementById('cBack2');
+  const fr = document.getElementById('cFront');
+  const cr = document.getElementById('crestHero');
+  b1.style.zIndex = '4'; b1.style.filter = 'brightness(0.76)';
+  b1.style.transform = 'translate(35px, 60px) rotate(-5deg) scale(0.86)';
+  b2.style.zIndex = '5'; b2.style.filter = 'brightness(0.76)';
+  b2.style.transform = 'translate(585px, 68px) rotate(5deg) scale(0.86)';
+  fr.style.zIndex = '14';
+  fr.style.transform = 'translate(310px, 18px) scale(0.97)';
+  cr.style.zIndex = '22';
+  cr.style.width = '150px'; cr.style.height = '150px';
+  cr.style.transform = 'translate(215px, 655px)';
+};
+
+window.renderAt = function(t, timeline) {
+  const subPill = document.getElementById('subtitlePill');
+  const activeSub = timeline.subtitles.find(s => t >= s.start - 0.06 && t <= s.end + 0.12);
+  if (activeSub && (SHOW_SUBS || SUB_ONLY)) {
+    const fadeIn = smoothstep(activeSub.start - 0.06, activeSub.start + 0.08, t);
+    const fadeOut = 1 - smoothstep(activeSub.end - 0.04, activeSub.end + 0.12, t);
+    const op = Math.min(fadeIn, fadeOut);
+    subPill.style.opacity = op.toFixed(3);
+    subPill.style.transform = `translateY(${((1 - op) * 10).toFixed(1)}px)`;
+    subPill.textContent = activeSub.text;
+  } else {
+    subPill.style.opacity = '0';
+  }
+  if (SUB_ONLY) return;
+
+  let actIdx = timeline.acts.findIndex(a => t >= a.start && t < a.end);
+  if (actIdx < 0) actIdx = timeline.acts.length - 1;
+  const act = timeline.acts[actIdx];
+  const p = clamp((t - act.start) / act.duration, 0, 1);
+  const localT = t - act.start;
+
+  drawBackground(t);
+  mountActStage(actIdx);
+  document.getElementById('eyebrowText').textContent = act.eyebrow;
+
+  const chapEls = chaptersEl.querySelectorAll('.chap');
+  chapEls.forEach((el, idx) => {
+    el.classList.toggle('active', idx === actIdx);
+    el.querySelector('.cFill').style.width = idx < actIdx ? '100%' : idx > actIdx ? '0%' : (p * 100).toFixed(1) + '%';
+  });
+
+  const enter = easeOutCubic(localT / 0.55);
+  const exit = actIdx < 7 ? (1 - smoothstep(act.duration - 0.34, act.duration, localT)) : 1;
+  const vis = Math.min(enter, exit);
+  const leftCol = document.getElementById('leftCol');
+  leftCol.style.opacity = vis.toFixed(3);
+  leftCol.style.transform = `translateX(${((1 - enter) * -34 + (1 - exit) * -16).toFixed(1)}px)`;
+
+  for (let i = 0; i < 3; i++) {
+    const fc = document.getElementById('fc_' + i);
+    if (!fc) continue;
+    const ce = easeOutBack((localT - 0.12 - i * 0.10) / 0.50);
+    fc.style.opacity = clamp((localT - 0.10 - i * 0.10) / 0.32, 0, 1).toFixed(3);
+    fc.style.transform = `translateY(${((1 - ce) * 22).toFixed(1)}px)`;
+  }
+
+  const floatY = Math.sin(t * 1.7) * 5.5;
+
+  if (actIdx === 0) {
+    // Act 1: Winged Crest + Blind Reset vs Unique Seed Locked
+    const crest = document.getElementById('crestHero');
+    const pA = document.getElementById('pA');
+    const pB = document.getElementById('pB');
+    const cb = document.getElementById('cb1');
+
+    const switchP = smoothstep(0.56, 0.68, p);
+    const crestScale = easeOutBack(localT / 0.75);
+    crest.style.opacity = (Math.min(1, localT / 0.35) * exit).toFixed(3);
+    crest.style.transform = `translate(${lerp(95, 65, switchP).toFixed(1)}px, ${(lerp(260, 535, switchP) + floatY * 0.7).toFixed(1)}px) scale(${(crestScale * lerp(1.04, 0.70, switchP)).toFixed(3)})`;
+
+    pA.style.zIndex = '4';
+    pA.style.opacity = ((1 - switchP) * enter * exit).toFixed(3);
+    pA.style.transform = `translate(${lerp(425, 355, switchP).toFixed(1)}px, ${(28 + floatY).toFixed(1)}px) scale(${lerp(0.96, 0.89, switchP).toFixed(3)})`;
+
+    pB.style.zIndex = '8';
+    pB.style.opacity = (switchP * exit).toFixed(3);
+    pB.style.transform = `translate(${lerp(515, 415, switchP).toFixed(1)}px, ${(24 + floatY).toFixed(1)}px) scale(${lerp(0.90, 0.97, switchP).toFixed(3)})`;
+
+    cb.style.opacity = (clamp((p - 0.64) / 0.08, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(220px, 108px)`;
+
+  } else if (actIdx === 1) {
+    // Act 2 (Step 1): 64-Unit Roster Picker (pA) -> Class Tier Picker (pB) -> Auto Growth Rate Card (pC)
+    const pA = document.getElementById('pA');
+    const pB = document.getElementById('pB');
+    const pC = document.getElementById('pC');
+    const cb = document.getElementById('cb1');
+    const cbT = document.getElementById('cb1Title');
+    const cbE = document.getElementById('cb1Em');
+
+    const toB = smoothstep(0.32, 0.42, p);
+    const toC = smoothstep(0.62, 0.72, p);
+
+    pA.style.zIndex = '2';
+    pA.style.opacity = (enter * exit).toFixed(3);
+    pA.style.filter = `brightness(${lerp(1.0, 0.58, toB).toFixed(2)})`;
+    pA.style.transform = `translate(${lerp(360, 50, toB).toFixed(1)}px, ${(34 + floatY).toFixed(1)}px) scale(${lerp(0.96, 0.84, toB).toFixed(3)})`;
+    setTap(pA, p > 0.18 && p < 0.30, 0.72, 0.34, (p - 0.18) / 0.12);
+
+    pB.style.zIndex = '5';
+    pB.style.opacity = (toB * exit).toFixed(3);
+    pB.style.filter = `brightness(${lerp(1.0, 0.64, toC).toFixed(2)})`;
+    pB.style.transform = `translate(${lerp(610, lerp(395, 240, toC), toB).toFixed(1)}px, ${(26 - floatY * 0.8).toFixed(1)}px) scale(${lerp(0.88, lerp(0.97, 0.87, toC), toB).toFixed(3)})`;
+    setTap(pB, p > 0.48 && p < 0.60, 0.28, 0.63, (p - 0.48) / 0.12);
+
+    pC.style.zIndex = '10';
+    pC.style.opacity = (toC * exit).toFixed(3);
+    pC.style.transform = `translate(${lerp(660, 505, toC).toFixed(1)}px, ${(22 + floatY).toFixed(1)}px) scale(${lerp(0.90, 0.97, toC).toFixed(3)})`;
+    const cScroll = smoothstep(0.72, 0.92, p) * -230;
+    pC.querySelector('.screenImg').style.transform = `translateY(${cScroll.toFixed(1)}px)`;
+
+    if (p < 0.36) { cbT.textContent = '64 名角色中文名搜索选人'; cbE.textContent = 'Step 1.1'; }
+    else if (p < 0.66) { cbT.textContent = '六阶兵种 + 坐骑友好度联动'; cbE.textContent = 'Step 1.2'; }
+    else { cbT.textContent = '自动合成九维合计成长率 (%)'; cbE.textContent = '一键保存'; }
+    cb.style.opacity = (clamp((localT - 0.4) / 0.3, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(230px, 705px)`;
+
+  } else if (actIdx === 2) {
+    // Act 3 (Step 2): 9-Stat Grid Tapping (pA) + Offline NS2 Screenshot Batch OCR (pB)
+    const pA = document.getElementById('pA');
+    const pB = document.getElementById('pB');
+    const cb = document.getElementById('cb1');
+    const cbT = document.getElementById('cb1Title');
+    const cbE = document.getElementById('cb1Em');
+
+    const showOcr = smoothstep(0.54, 0.66, p);
+    pA.style.zIndex = '4';
+    pA.style.opacity = (enter * exit).toFixed(3);
+    pA.style.filter = `brightness(${lerp(1.0, 0.68, showOcr).toFixed(2)})`;
+    pA.style.transform = `translate(${lerp(345, 78, showOcr).toFixed(1)}px, ${(30 + floatY).toFixed(1)}px) scale(${lerp(0.97, 0.89, showOcr).toFixed(3)})`;
+    setTap(pA, p > 0.24 && p < 0.50, p < 0.37 ? 0.50 : 0.50, p < 0.37 ? 0.46 : 0.66, ((p - 0.24) * 8) % 1);
+
+    pB.style.zIndex = '9';
+    pB.style.opacity = (showOcr * exit).toFixed(3);
+    pB.style.transform = `translate(${lerp(640, 495, showOcr).toFixed(1)}px, ${(24 - floatY).toFixed(1)}px) scale(${lerp(0.90, 0.96, showOcr).toFixed(3)})`;
+
+    if (p < 0.58) { cbT.textContent = '点 1 下 +1 · 点 2 下 +2 · 长按标 ?'; cbE.textContent = '手动快录'; }
+    else { cbT.textContent = 'NS2 截图离线提取 · 重复缺级预警'; cbE.textContent = '低置信标 ?'; }
+    cb.style.opacity = (clamp((localT - 0.4) / 0.3, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(225px, 710px)`;
+
+  } else if (actIdx === 3) {
+    // Act 4 (Step 3): 6-Thread 2.14B Solver (pA) -> "游戏进度在哪里？" Dual Position Picker (pB)
+    const pA = document.getElementById('pA');
+    const pB = document.getElementById('pB');
+    const cb = document.getElementById('cb1');
+
+    const showPos = smoothstep(0.56, 0.67, p);
+    const solveScroll = smoothstep(0.12, 0.45, p) * -235;
+    pA.querySelector('.screenImg').style.transform = `translateY(${solveScroll.toFixed(1)}px)`;
+    pA.style.zIndex = '4';
+    pA.style.opacity = (enter * exit).toFixed(3);
+    pA.style.filter = `brightness(${lerp(1.0, 0.68, showPos).toFixed(2)})`;
+    pA.style.transform = `translate(${lerp(345, 78, showPos).toFixed(1)}px, ${(30 + floatY).toFixed(1)}px) scale(${lerp(0.97, 0.89, showPos).toFixed(3)})`;
+    setTap(pA, p > 0.46 && p < 0.56, 0.84, 0.78, (p - 0.46) / 0.10);
+
+    pB.style.zIndex = '9';
+    pB.style.opacity = (showPos * exit).toFixed(3);
+    pB.style.transform = `translate(${lerp(640, 495, showPos).toFixed(1)}px, ${(24 - floatY).toFixed(1)}px) scale(${lerp(0.90, 0.96, showPos).toFixed(3)})`;
+    setTap(pB, p > 0.76 && p < 0.90, 0.50, 0.60, (p - 0.76) / 0.14);
+
+    cb.style.opacity = (clamp((p - 0.62) / 0.08, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(215px, 710px)`;
+
+  } else if (actIdx === 4) {
+    // Act 5: Zero-Cost Loadout Ranking (pOut) + P9.5 Manual Workbench (pRaw -> pExm -> pTot +58!)
+    const pOut = document.getElementById('pOut');
+    const pRaw = document.getElementById('pRaw');
+    const pExm = document.getElementById('pExm');
+    const pTot = document.getElementById('pTot');
+    const cb = document.getElementById('cb1');
+    const cbT = document.getElementById('cb1Title');
+    const cbE = document.getElementById('cb1Em');
+
+    const toManual = smoothstep(0.25, 0.35, p);
+    const toExam = smoothstep(0.52, 0.60, p);
+    const toTotals = smoothstep(0.70, 0.78, p);
+
+    // Left Phone: Zero-cost Loadout Comparison scrolled right to ranked results!
+    const outScroll = -lerp(1580, 1920, smoothstep(0.02, 0.28, p));
+    pOut.querySelector('.screenImg').style.transform = `translateY(${outScroll.toFixed(1)}px)`;
+    pOut.style.zIndex = '3';
+    pOut.style.opacity = (enter * exit).toFixed(3);
+    pOut.style.filter = `brightness(${lerp(1.0, 0.66, toManual).toFixed(2)})`;
+    pOut.style.transform = `translate(${lerp(340, 68, toManual).toFixed(1)}px, ${(34 + floatY).toFixed(1)}px) scale(${lerp(0.96, 0.88, toManual).toFixed(3)})`;
+
+    // Right Hero Phone: Manual Workbench evolution (+52 -> Insert Exam -> Gear + Totals Matrix +58!)
+    const mScroll = -lerp(0, 640, smoothstep(0.34, 0.94, p));
+    [pRaw, pExm, pTot].forEach((ph, idx) => {
+      ph.style.zIndex = String(8 + idx);
+      ph.querySelector('.screenImg').style.transform = `translateY(${mScroll.toFixed(1)}px)`;
+      ph.style.transform = `translate(${lerp(640, 495, toManual).toFixed(1)}px, ${(22 - floatY).toFixed(1)}px) scale(0.96)`;
+    });
+    pRaw.style.opacity = (toManual * (1 - toExam) * exit).toFixed(3);
+    pExm.style.opacity = (toExam * (1 - toTotals) * exit).toFixed(3);
+    pTot.style.opacity = (toTotals * exit).toFixed(3);
+
+    setTap(pRaw, p > 0.46 && p < 0.54, 0.30, 0.72, (p - 0.46) / 0.08);
+    setTap(pExm, p > 0.64 && p < 0.72, 0.68, 0.72, (p - 0.64) / 0.08);
+
+    if (p < 0.29) { cbT.textContent = '零消耗配装横评：战车兵 28 分 (+6)'; cbE.textContent = '0 证白嫖'; }
+    else if (p < 0.55) { cbT.textContent = '手动推演表：10 级原始涨点 +52 点'; cbE.textContent = '全景时间线'; }
+    else if (p < 0.73) { cbT.textContent = '＋ 行前插考跳过低谷级 · 实时重算'; cbE.textContent = '顺延推演'; }
+    else { cbT.textContent = '⇄ 换装 + 总体数值矩阵：飙升至 +58 点'; cbE.textContent = '预览 0 消耗'; }
+    cb.style.opacity = (clamp((localT - 0.4) / 0.3, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(205px, 712px)`;
+
+  } else if (actIdx === 5) {
+    // Act 6 (Step 4): Mandatory Target Training (pA) + Home Single-Hand Step (pB) -> Smart Mismatch Fix (pC)
+    const pA = document.getElementById('pA');
+    const pB = document.getElementById('pB');
+    const pC = document.getElementById('pC');
+    const cb = document.getElementById('cb1');
+
+    const toHome = smoothstep(0.32, 0.43, p);
+    const showFix = smoothstep(0.68, 0.77, p);
+
+    const trainScroll = -lerp(130, 640, smoothstep(0.05, 0.42, p));
+    pA.querySelector('.screenImg').style.transform = `translateY(${trainScroll.toFixed(1)}px)`;
+    pA.style.zIndex = '3';
+    pA.style.opacity = (enter * exit).toFixed(3);
+    pA.style.filter = `brightness(${lerp(1.0, 0.74, toHome).toFixed(2)})`;
+    pA.style.transform = `translate(${lerp(335, 76, toHome).toFixed(1)}px, ${(34 + floatY).toFixed(1)}px) scale(${lerp(0.96, 0.90, toHome).toFixed(3)})`;
+
+    const rTrans = `translate(${lerp(630, 495, toHome).toFixed(1)}px, ${(24 - floatY).toFixed(1)}px) scale(0.95)`;
+    pB.style.zIndex = '8';
+    pB.style.opacity = (toHome * (1 - showFix) * exit).toFixed(3);
+    pB.style.transform = rTrans;
+    setTap(pB, p > 0.48 && p < 0.62, 0.65, 0.87, (p - 0.48) / 0.14);
+
+    pC.style.zIndex = '10';
+    pC.style.opacity = (showFix * exit).toFixed(3);
+    pC.style.transform = rTrans;
+
+    cb.style.opacity = (clamp((p - 0.38) / 0.10, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(215px, 712px)`;
+
+  } else if (actIdx === 6) {
+    // Act 7: Multi-Run Shared Ledger & Checkpoints (pA) + Whole-Team Allocation Modal (pB)
+    const pA = document.getElementById('pA');
+    const pB = document.getElementById('pB');
+    const cb = document.getElementById('cb1');
+
+    const showAlloc = smoothstep(0.34, 0.46, p);
+    const teamScroll = -lerp(0, 350, smoothstep(0.05, 0.44, p));
+    pA.querySelector('.screenImg').style.transform = `translateY(${teamScroll.toFixed(1)}px)`;
+    pA.style.zIndex = '3';
+    pA.style.opacity = (enter * exit).toFixed(3);
+    pA.style.filter = `brightness(${lerp(1.0, 0.72, showAlloc).toFixed(2)})`;
+    pA.style.transform = `translate(${lerp(340, 78, showAlloc).toFixed(1)}px, ${(34 + floatY).toFixed(1)}px) scale(${lerp(0.96, 0.89, showAlloc).toFixed(3)})`;
+
+    pB.style.zIndex = '9';
+    pB.style.opacity = (showAlloc * exit).toFixed(3);
+    pB.style.transform = `translate(${lerp(630, 495, showAlloc).toFixed(1)}px, ${(24 - floatY).toFixed(1)}px) scale(0.95)`;
+    setTap(pB, p > 0.50 && p < 0.63, 0.50, 0.69, (p - 0.50) / 0.13);
+
+    cb.style.opacity = (clamp((p - 0.52) / 0.10, 0, 1) * exit).toFixed(3);
+    cb.style.transform = `translate(250px, 712px)`;
+
+  } else if (actIdx === 7) {
+    // Act 8: Offline Settings & Multi-Form Showcase -> Grand Bilibili Triple-Like + DM CTA Finale!
+    const pLand = document.getElementById('pLand');
+    const pSet = document.getElementById('pSet');
+    const pDark = document.getElementById('pDark');
+    const cta = document.getElementById('biliCtaCard');
+
+    const ctaIn = easeOutBack(clamp((p - 0.44) / 0.14, 0, 1));
+    const ctaVis = clamp((p - 0.44) / 0.10, 0, 1);
+
+    pLand.style.zIndex = '3';
+    pLand.style.opacity = enter.toFixed(3);
+    pLand.style.filter = `brightness(${lerp(1.0, 0.82, ctaVis).toFixed(2)})`;
+    pLand.style.transform = `translate(45px, ${(25 + floatY * 0.6).toFixed(1)}px) scale(${lerp(0.92, 0.86, ctaVis).toFixed(3)})`;
+
+    pSet.style.zIndex = '5';
+    pSet.style.opacity = (enter * (1 - ctaVis * 0.85)).toFixed(3);
+    pSet.style.transform = `translate(255px, ${(65 - floatY * 0.6).toFixed(1)}px) scale(0.86)`;
+
+    pDark.style.zIndex = '8';
+    pDark.style.opacity = enter.toFixed(3);
+    pDark.style.filter = `brightness(${lerp(1.0, 0.86, ctaVis).toFixed(2)})`;
+    pDark.style.transform = `translate(615px, ${(20 - floatY).toFixed(1)}px) scale(${lerp(0.91, 0.85, ctaVis).toFixed(3)})`;
+
+    // Sequential Triple-Like Glow synced with SFX at rel = 0.56!
+    cta.style.opacity = ctaVis.toFixed(3);
+    cta.style.transform = `translateY(${((1 - ctaIn) * 42).toFixed(1)}px) scale(${(0.92 + 0.08 * ctaIn).toFixed(3)})`;
+
+    [0, 1, 2].forEach(idx => {
+      const trig = 0.56 + idx * 0.035;
+      const item = document.getElementById('tri' + idx);
+      const isLit = p >= trig;
+      item.classList.toggle('lit', isLit);
+      if (isLit) {
+        const pop = easeOutBack(clamp((p - trig) / 0.06, 0, 1));
+        item.style.transform = `scale(${(0.85 + 0.20 * pop).toFixed(3)})`;
+      } else {
+        item.style.transform = 'scale(1)';
+      }
+    });
+  }
+};
+</script>
+</body>
+</html>

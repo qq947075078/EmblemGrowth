@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.keystore
+*.jks
+out/
+*.apk
+*.idsig
+*.log
