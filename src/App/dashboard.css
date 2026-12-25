@@ -293,4 +293,9 @@ body #training .templateList button[aria-pressed=true]{background:var(--ink);col
 .cmpMustRow button{padding:3px 7px;min-height:28px;font-size:12px;border-radius:8px;background:var(--paper);color:var(--soft);border:1px solid var(--line)}
 .cmpMustRow button[aria-pressed=true]{background:var(--ink);color:#ffe4a9;border-color:var(--brass)}
 .cmpScroll{max-height:min(52vh,380px);overflow:auto;overscroll-behavior:contain;padding-right:2px}
+.batchBar{background:#fcf4e3;border:1px solid #e2c991;border-radius:11px;padding:9px 10px;margin:8px 0}
+.member.batchChecked{border:2px solid #b54534!important;background:#fff4f1!important}
+.member.batchChecked span{background:#b54534;color:#fff}
+.night .batchBar{background:#2d2518;border-color:#69542e}
+.night .member.batchChecked{border-color:#e07a68!important;background:#321f1c!important}
 @media(max-width:360px){.stCell{padding:5px 5px;font-size:11px}.stCell b{font-size:13px}.lvPill{font-size:12px;padding:2px 7px}.lvGainPill{font-size:11px;padding:2px 7px}}

@@ -219,8 +219,9 @@ const run=async()=>{
   await click('撤回上一步');assert.deepEqual(await page.evaluate(()=>[lv(),s.seed]),[8,766043]);
   await click('队伍');await click('删除当前档案');await click('确认');
   assert.equal(await page.evaluate(()=>archive.files.length),1);
+  assert.equal(await page.evaluate(()=>tab),3,'deleting a profile stays on Team page');
   await page.evaluate(()=>writing);
-  await click('反解');await click('试算');await page.click('#position-end');
+  await click('凹点');await click('试算');await page.click('#position-end');
   assert.deepEqual(await page.evaluate(()=>[lv(),s.seed,s.rows.length,archive.files[0].seed]),[14,1266728945,6,null]);
   await page.waitForSelector('.result');
   await page.locator('#tickets').fill('0');
@@ -1185,6 +1186,28 @@ const run=async()=>{
   assert((await page.locator('#route .statMatrix.totals').count())>=1);
   await check('plan-totals');
   await page.click('#route [data-stat-mode="gains"]');
+  // Verify v1.2.6: baseStats entry -> adopt('end') auto-populates limits.stats, and batch profile deletion stays on Team page
+  await page.evaluate(async()=>{
+   const p=fresh(true);p.nick='初始面板测试';p.seed=null;p.solved=null;p.limits=null;p.base=8;
+   p.baseStats=[20,10,5,12,11,8,7,9,6];
+   const t1=fresh(true);t1.nick='试算删1';t1.trial=true;
+   const t2=fresh(true);t2.nick='试算删2';t2.trial=true;
+   archive.files.push(p,t1,t2);
+   archive.index=archive.files.indexOf(p);archive.activeProfileId=p.id;s=p;
+   adopt(1266728945,true,'end','unique');
+   await writing;
+  });
+  // Observed 6 demo rows sums: [3, 5, 1, 5, 3, 2, 4, 6, 3] -> [23, 15, 6, 17, 14, 10, 11, 15, 9]
+  assert.deepEqual(await page.evaluate(()=>s.limits?.stats),[23,15,6,17,14,10,11,15,9],'baseStats + observed gains synced into limits.stats on adopt(end)');
+  await click('队伍');
+  const beforeBatchCount=await page.evaluate(()=>branchProfiles(archive.activeBranchId).length);
+  await page.click('#batchDeleteToggle');
+  await page.click('#batchSelTrials');
+  await page.click('#batchDeleteConfirm');
+  await click('确认');
+  await page.waitForFunction(n=>branchProfiles(archive.activeBranchId).length===n-2,beforeBatchCount);
+  assert.equal(await page.evaluate(()=>tab),3,'batch delete stays on Team page');
+  console.log('PASS v1.2.6 baseStats auto-sync on adopt, stay-on-team single delete, and batch profile deletion');
   console.log('PASS beautified stat matrix & gains/totals toggle in both manual workbench and automatic planner');
   console.log('PASS P4 migration and reorder, independent trials, both positions, diagnosis, backup restore and damaged DB');
   assert.deepEqual(errors,[]);

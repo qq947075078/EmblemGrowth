@@ -85,6 +85,10 @@ function adopt(value,verified,position,origin='manual'){
    archive.files.push(trial);archive.index=archive.files.length-1;archive.activeProfileId=trial.id;s=trial;
  }
  s.goal=null;s.origin=verified?'unique':origin;s.position=position;s.seed=value;s.verified=verified;
+ if(s.baseStats&&!s.limits?.stats&&typeof computePanelFromBase==='function'){
+  const synced=computePanelFromBase(s,position);
+  if(synced)s.limits={...(s.limits||{stock:null,tier:0}),stats:synced,caps:s.limits?.caps||Array(9).fill(99),minimums:s.limits?.minimums||zero()}
+ }
  if(verified&&!branch&&currentBranch().kind==='official')appendCheckpoint(archive,currentBranch(),s.id,who(s)+' · 采用种子 '+value,true);
  discard();rememberUnit();save(branch?'创建独立档案前':'采用种子前');go(2)
 }

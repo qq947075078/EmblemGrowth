@@ -4,7 +4,8 @@ function summary(){return s.rows.map((r,i)=>'<div class="row"><b>'+ (s.base+i)+'
 
 function record(){
  let level=editing<0?lv():s.base+editing;
- return '<div class="card"><div class="line"><h2>升级记录</h2><button class="text" onclick="setup()">角色与成长率 ›</button></div>'+
+ const baseBar='<div class="row" style="padding:8px 0 10px;margin-bottom:8px;border-bottom:1px solid var(--line)"><div class="grow"><b>反解起始状态 · Lv.'+s.base+'</b><small>'+(s.baseStats?names.map((n,i)=>n+' '+s.baseStats[i]).join(' · '):'未录起始属性（可选，录入后采用种子可直接看凹点最终面板）')+'</small></div><button class="text" id="editBaseStatsBtn" onclick="setup(false,\'baseStats\')">'+(s.baseStats?'修改面板':'填起始属性')+'</button></div>';
+ return '<div class="card"><div class="line"><h2>升级记录</h2><button class="text" onclick="setup()">角色与成长率 ›</button></div>'+baseBar+
  (s.demo&&s.seed==null&&s.rows.length===6?'<div class="note">已载入 6 级示例，可直接反解。<button class="text" onclick="create()">建立我的档案</button></div>':'')+
  (s.done.length||s.seed!=null?'<p class="hint">' + (s.position==='start'?'从观测前读档，原始记录仅供核对。':'已保留观测升级。')+' 前往推演查看原始加点或前往规划逐步确认。</p><div class="grid two"><button class="primary" onclick="go(9)">原始推演表</button><button class="secondary" onclick="go(2)">查看下一步</button></div><button class="text" onclick="reopen()">返回观测模式</button>':
  level>=99?'已达到 99 级。':

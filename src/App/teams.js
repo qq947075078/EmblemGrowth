@@ -1,6 +1,6 @@
 'use strict';
 // P9: Multi-run, branches, shared inventory ledger, atomic settlement, safe undo, and checkpoints.
-let teamFilter='all',p9ModalState=null;
+let teamFilter='all',p9ModalState=null,teamBatchMode=false,teamBatchIds=new Set();
 const tierLabels=['初级证','中级证','上级证','最上级证','战象兵专用证'];
 const ledgerKindNames={
  enable_shared:'启用共享库存',
@@ -654,10 +654,82 @@ function memberRouteLabel(x){
  return x.rows.length+' 次观测'
 }
 function setTeamFilter(f){teamFilter=f;render()}
+function toggleTeamBatchMode(force){
+ teamBatchMode=typeof force==='boolean'?force:!teamBatchMode;
+ teamBatchIds.clear();
+ render()
+}
+function toggleBatchProfile(id){
+ const mates=branchProfiles(archive.activeBranchId);
+ const maxDel=Math.max(0,mates.length-1);
+ if(teamBatchIds.has(id)){teamBatchIds.delete(id);render();return}
+ if(teamBatchIds.size>=maxDel)return toast('当前分支至少需保留 1 份档案');
+ teamBatchIds.add(id);
+ render()
+}
+function selectBatchTrials(){
+ const mates=branchProfiles(archive.activeBranchId);
+ const maxDel=Math.max(0,mates.length-1);
+ teamBatchIds.clear();
+ for(const m of mates){
+  if(m.trial&&teamBatchIds.size<maxDel)teamBatchIds.add(m.id)
+ }
+ if(!teamBatchIds.size)toast('当前分支没有可选的试算档');
+ render()
+}
+function selectBatchFiltered(){
+ const mates=branchProfiles(archive.activeBranchId);
+ const maxDel=Math.max(0,mates.length-1);
+ const list=mates.filter(x=>{
+  if(teamFilter==='active')return !!x.goal;
+  if(teamFilter==='unverified')return x.seed==null||!x.verified;
+  if(teamFilter==='gap')return memberGap(x)>0;
+  if(teamFilter==='missing')return memberMissing(x).length>0;
+  if(teamFilter==='trial')return !!x.trial;
+  return true
+ });
+ teamBatchIds.clear();
+ for(const m of list){
+  if(teamBatchIds.size<maxDel)teamBatchIds.add(m.id)
+ }
+ render()
+}
+function confirmBatchDelete(){
+ ensureArchiveV2();
+ const brId=archive.activeBranchId;
+ const mates=branchProfiles(brId);
+ const delIds=new Set([...teamBatchIds].filter(id=>mates.some(m=>m.id===id)));
+ if(!delIds.size)return toast('请先选择要删除的档案');
+ if(mates.length-delIds.size<1)return toast('当前分支至少需保留 1 份档案');
+ ask('批量删除 '+delIds.size+' 份档案','将删除选中的 '+delIds.size+' 份档案（当前分支保留 '+(mates.length-delIds.size)+' 份）。操作前会自动留存快照，可在「更多 → 备份与恢复」找回。',async()=>{
+  const count=delIds.size;
+  const ok=await commitArchive(cand=>{
+   const remain=cand.files.filter(f=>!delIds.has(f.id));
+   const branchRemain=remain.filter(f=>f.branchId===brId);
+   if(!branchRemain.length)throw Error('P9:当前分支至少需保留 1 份档案');
+   cand.files=remain;
+   if(delIds.has(cand.activeProfileId)){
+    const next=branchRemain[0];
+    cand.activeProfileId=next.id;
+    cand.index=cand.files.indexOf(next)
+   }else{
+    cand.index=cand.files.findIndex(f=>f.id===cand.activeProfileId)
+   }
+  },'批量删除档案前',{go:3});
+  if(ok){
+   teamBatchMode=false;
+   teamBatchIds.clear();
+   toast('已删除 '+count+' 份档案');
+   render()
+  }
+ })
+}
 function team(){
  ensureArchiveV2();
  const run=currentRun(),br=currentBranch(),branches=runBranches(run.id);
  const allMembers=branchProfiles(br.id);
+ if(allMembers.length<=1&&teamBatchMode){teamBatchMode=false;teamBatchIds.clear()}
+ for(const id of [...teamBatchIds])if(!allMembers.some(m=>m.id===id))teamBatchIds.delete(id);
  const spent=branchSpentSummary(br);
  const parentBr=br.parentBranchId?archive.branches.find(b=>b.id===br.parentBranchId):null;
  const cps=branchCheckpoints(br.id);
@@ -692,17 +764,23 @@ function team(){
   ['missing','缺资料'],
   ['trial','试算档']
  ].map(([k,label])=>'<button type="button" data-tf="'+k+'" aria-pressed="'+(teamFilter===k)+'" onclick="setTeamFilter(\''+k+'\')">'+label+'</button>').join('')+'</div>';
+ const batchBar=teamBatchMode
+  ?'<div class="batchBar"><div class="line"><b>已选 '+teamBatchIds.size+' / 最多可删 '+(allMembers.length-1)+' 份</b><button type="button" class="text" onclick="toggleTeamBatchMode(false)">取消</button></div>'+
+   '<div class="p9Filters" style="margin:6px 0 0"><button type="button" id="batchSelTrials" onclick="selectBatchTrials()">全选试算档</button><button type="button" id="batchSelAll" onclick="selectBatchFiltered()">全选当前（留1份）</button><button type="button" onclick="teamBatchIds.clear();render()">清空</button></div></div>'
+  :'';
  const memberCards=filtered.map(x=>{
   const idx=archive.files.indexOf(x);
   const selected=x.id===s.id;
+  const checked=teamBatchMode&&teamBatchIds.has(x.id);
   const miss=memberMissing(x);
   const tags=(x.trial?'<i class="p9Tag trial">试算</i>':'<i class="p9Tag official">正式</i>')+(x.demo?'<i class="p9Tag">示例</i>':'');
-  return '<button class="member" data-profile="'+idx+'" data-pid="'+txt(x.id)+'" aria-pressed="'+selected+'" onclick="pick('+idx+')">'+
+  const clickFn=teamBatchMode?'toggleBatchProfile(\''+txt(x.id)+'\')':'pick('+idx+')';
+  return '<button class="member'+(checked?' batchChecked':'')+'" data-profile="'+idx+'" data-pid="'+txt(x.id)+'" aria-pressed="'+(teamBatchMode?checked:selected)+'" onclick="'+clickFn+'">'+
    avatar(x.unit,true)+'<b>'+txt(who(x))+'</b><small class="p9Tags">'+tags+'</small>'+
    '<small>Lv.'+levelOf(x)+' · '+txt(catalog.jobs[current(x).job].name)+'</small>'+
    '<small>'+txt(memberRouteLabel(x))+'</small>'+
    '<small>可考 '+availableExams(x)+' 次'+(miss.length?' · '+miss.join('/'):'')+'</small>'+
-   '<span>'+(selected?'当前':'打开')+'</span></button>'
+   '<span>'+(teamBatchMode?(checked?'✓ 已选':'点选'):(selected?'当前':'打开'))+'</span></button>'
  }).join('')||'<p class="hint" style="grid-column:1/-1;text-align:center">当前筛选下没有档案</p>';
  return '<section class="card p9Bar"><div class="line"><h2>周目与存档分支</h2><span class="badge">'+(br.kind==='trial'?'试算分支':'正式分支')+'</span></div>'+
   (br.kind==='trial'?'<div class="note">当前为试算分支，所有消耗均独立计算，不影响正式分支库存。<button class="text" id="promoteTrialBtn" onclick="openPromoteTrialBranch()">转为正式执行 ›</button></div>':'')+
@@ -711,11 +789,13 @@ function team(){
   (parentBr?'<small class="hint">分叉自「'+txt(parentBr.name)+'」'+(br.sourceCheckpointId?' · 来自检查点':'')+'</small>':'')+
   '<div class="grid two" style="margin-top:8px"><button class="secondary" id="newRunBtn" onclick="openNewRun()">＋ 新周目</button><button class="secondary" id="newBranchBtn" onclick="openCreateBranchModal()">＋ 另建分支</button></div></section>'+
   invCard+
-  '<section class="card team"><div class="line"><h2>我的队伍 <small>'+allMembers.length+' 份档案</small></h2><button class="text" onclick="create()">＋ 新建</button></div>'+
-  filterBar+
+  '<section class="card team"><div class="line"><h2>我的队伍 <small>'+allMembers.length+' 份档案</small></h2><div style="display:flex;gap:8px;align-items:center">'+(allMembers.length>1?'<button class="text" id="batchDeleteToggle" onclick="toggleTeamBatchMode()">'+(teamBatchMode?'完成':'批量删除')+'</button>':'')+'<button class="text" onclick="create()">＋ 新建</button></div></div>'+
+  filterBar+batchBar+
   '<div class="grid squad">'+memberCards+'</div>'+
-  '<div class="grid two" style="margin-top:10px"><button class="secondary" onclick="setup()">当前档案设置</button><button class="secondary" id="cloneProfileBtn" onclick="openCloneProfile()">复制当前档案</button></div>'+
-  (allMembers.length>1?'<button class="text cta" onclick="removeProfile()">删除当前档案</button>':'')+'</section>'+
+  (teamBatchMode
+   ?'<button class="primary cta" id="batchDeleteConfirm" '+(teamBatchIds.size?'':'disabled')+' onclick="confirmBatchDelete()">删除已选（'+teamBatchIds.size+' 份）</button>'
+   :'<div class="grid two" style="margin-top:10px"><button class="secondary" onclick="setup()">当前档案设置</button><button class="secondary" id="cloneProfileBtn" onclick="openCloneProfile()">复制当前档案</button></div>'+(allMembers.length>1?'<button class="text cta" onclick="removeProfile()">删除当前档案</button>':''))+
+  '</section>'+
   '<section class="card" id="checkpointsCard"><div class="line"><h2>检查点与回溯 <small>'+cps.length+' 个</small></h2><button class="text" id="pinCpBtn" onclick="openPinCheckpoint()">＋ 标记关键节点</button></div>'+
   '<p class="hint">已确认操作自动留档（每分支保留最多 '+MAX_AUTO_CHECKPOINTS+' 个自动点，关键标记长期保留），可随时另建分支或整队恢复。</p>'+
   (cps.length?cps.slice().reverse().slice(0,25).map(cp=>'<div class="row"><div class="grow"><b>'+(cp.pinned?'★ ':'')+txt(cp.reason)+'</b><small>'+txt(cp.when)+' · '+cp.profiles.length+' 人</small></div>'+

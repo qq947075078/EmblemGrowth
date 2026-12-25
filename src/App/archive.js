@@ -232,6 +232,7 @@ function validateArchive(raw,external=false){
   }
   config(x);state(x);
   valid(x.threads==null||[0,1,2,4,6,8,12,16].includes(x.threads));
+  if(x.baseStats!=null)valid(array(x.baseStats,9,0,999),'反解起始属性异常');
   valid(x.demo==null||typeof x.demo==='boolean');
   valid(typeof x.nick==='string'&&x.nick.length<=128&&integer(x.base,1,99)&&[0,2].includes(x.floor));
   valid(array(x.weights,9,0,100)&&Array.isArray(x.rows)&&x.base+x.rows.length<=99&&x.rows.every(r=>array(r,9,-1,2)));
