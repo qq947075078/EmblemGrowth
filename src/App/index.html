@@ -75,14 +75,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 </style></head><body>
 <header><div class="wrap">
 <div id="vista" aria-hidden="true"></div>
-<div class="line"><span class="title"><svg width="19" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M10 0L13 9 20 5 15 16 10 22 5 16 0 5 7 9ZM10 6L7 13 10 19 13 13Z" fill-rule="evenodd"/></svg>成长工坊</span><button class="top" hidden id="switchProfile" onclick="go(3)">切换档案　⇄</button></div>
+<div class="line"><span class="title"><svg width="19" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M10 0L13 9 20 5 15 16 10 22 5 16 0 5 7 9ZM10 6L7 13 10 19 13 13Z" fill-rule="evenodd"/></svg>成长工坊</span><button class="top" hidden id="switchProfile" onclick="quickProfiles()">切换档案　⇄</button></div>
 <div class="identity"><div id="hero"></div><div class="grow"><h1 id="title">纹章助手</h1><div id="sub">正在载入本地档案…</div></div></div></div></header>
 <main id="app"></main><nav aria-label="主导航"><div id="nav" class="line"></div></nav>
 <div id="toast" role="status" aria-live="polite" hidden></div><dialog id="dialog" aria-labelledby="question"><h2 id="question"></h2><p id="detail"></p><div class="grid two"><button onclick="el('dialog').close()">取消</button><button id="yes" class="primary">确认</button></div></dialog>
 <dialog id="examDialog"><h2>本次考试结果</h2><p id="bonusText"></p><div class="grid two"><button id="failed">未通过</button><button id="passed" class="primary">通过</button></div><button class="text" onclick="el('examDialog').close()">暂不结算</button></dialog>
 <dialog id="fix"><div class="line"><h2>核对实机升级</h2><button class="text" onclick="el('fix').close()">关闭</button></div>
 <p class="hint">点按填入刚刚升级的涨点。在剩余预算内，核对最多 8 次漏记考试及备选配置。仅适用于期间未获得考试保底补正的情况。</p>
-<div class="grid gains" id="fixStats"></div><button class="secondary cta" onclick="findFix()">查找匹配</button><div class="hint" id="matches"></div></dialog>
+<p class="hint">按实际涨点填写，自动匹配当前与可用备选配装，最多回查 8 次漏记考试。仅唯一匹配可确认，按当前证书阶位扣除。</p><div class="grid gains" id="fixStats"></div><button class="secondary cta" onclick="findFix()">查找匹配</button><div class="hint" id="matches"></div></dialog>
 <dialog id="roster" aria-label="选择角色"><div class="line"><h2>选择角色</h2><button type="button" class="text" onclick="el('roster').close()">取消</button></div><input id="query" type="search" placeholder="搜索中文名" aria-label="搜索中文名"><div id="matchesList"></div></dialog>
 <dialog id="jobPicker" aria-labelledby="pickHeading">
 <div class="line"><h2 id="pickHeading">选择职业</h2><button type="button" class="text" onclick="el('jobPicker').close()">取消</button></div>
@@ -93,6 +93,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 <p class="hint" id="positionNote"></p>
 <button id="position-start" class="cta secondary">已读档，回到观测前<small></small></button>
 <button id="position-end" class="cta primary">保留升级，继续培养<small></small></button>
+<button id="position-end-ws" class="cta secondary" hidden>保留升级，直达培养工作台<small></small></button>
 </dialog>
 <dialog id="p9Modal" aria-labelledby="p9ModalTitle">
 <div class="line"><h2 id="p9ModalTitle"></h2><button type="button" class="text" onclick="closeP9Modal()">关闭</button></div>
@@ -110,11 +111,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 <script src="planner.js"></script>
 <script src="goals.js"></script>
 <script src="outfits.js"></script>
+<script src="atlas.js"></script>
+<script src="timeline.js"></script>
 <script src="training.js"></script>
 <script src="manual.js"></script>
 <script src="ocr.js"></script>
 <script src="allocate.js"></script>
 <script src="observe.js"></script>
+<script src="workshop.js"></script>
 <script src="dashboard.js"></script>
 <script>
 'use strict';

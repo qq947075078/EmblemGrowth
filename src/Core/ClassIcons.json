@@ -1,0 +1,474 @@
+[
+  {
+    "code": "JID_無職",
+    "file": "Commoner.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Commoner.webp?h=039abfd5",
+    "page": "https://yuphastemple.com/ja/?class=commoner",
+    "name": "平民／贵族",
+    "sha256": "039abfd540aa947bcc8096d7deebade1a876a336190b01d9d9613ef6deb180ae"
+  },
+  {
+    "code": "JID_闘士",
+    "file": "Gladiator.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Gladiator.webp?h=252eb907",
+    "page": "https://yuphastemple.com/ja/?class=gladiator",
+    "name": "斗士",
+    "sha256": "252eb907bb72347153aac937f5622bc5b366735784399574673f35b80b475bae"
+  },
+  {
+    "code": "JID_猟兵",
+    "file": "Hunter.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Hunter.webp?h=b5e3898b",
+    "page": "https://yuphastemple.com/ja/?class=hunter",
+    "name": "猎兵",
+    "sha256": "b5e3898b93480b5b4d470692e2887ba05d7ae8ef274ef398100218b889a70b5b"
+  },
+  {
+    "code": "JID_兵士",
+    "file": "Soldier.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Soldier.webp?h=0a38960c",
+    "page": "https://yuphastemple.com/ja/?class=soldier",
+    "name": "士兵",
+    "sha256": "0a38960ca48ee47c477bd50ad93b39bbb036dd5b3f696ac22df8606742df6612"
+  },
+  {
+    "code": "JID_飛駝兵",
+    "file": "Ornius_Rider.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Ornius_Rider.webp?h=9d4b5c26",
+    "page": "https://yuphastemple.com/ja/?class=ornius-rider",
+    "name": "飞鸵兵",
+    "sha256": "9d4b5c26ba69ac898a25445560a2b5a09ebbc7157e47bfeaba6e36155bd6d2c9"
+  },
+  {
+    "code": "JID_呪い師",
+    "file": "Diviner.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Diviner.webp?h=32ec0c24",
+    "page": "https://yuphastemple.com/ja/?class=diviner",
+    "name": "诅咒师",
+    "sha256": "32ec0c24bea0c44ee4453f93ed9141fb9c12c7306224e1d55f53488760e12b7b"
+  },
+  {
+    "code": "JID_剣士",
+    "file": "Myrmidon.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Myrmidon.webp?h=bcfbfcf7",
+    "page": "https://yuphastemple.com/ja/?class=myrmidon",
+    "name": "剑客",
+    "sha256": "bcfbfcf7fd5278f0abcd067e43d0907da81cb9661a23a2b178cca8c6dedc8132"
+  },
+  {
+    "code": "JID_ブリガンド",
+    "file": "Brigand.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Brigand.webp?h=3834a280",
+    "page": "https://yuphastemple.com/ja/?class=brigand",
+    "name": "土匪",
+    "sha256": "3834a2808da7251c08d3d91acfb525e50d31155aa965cbd70af5274ce80125f1"
+  },
+  {
+    "code": "JID_セスタス",
+    "file": "Pugilist.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Pugilist.webp?h=1fed07e4",
+    "page": "https://yuphastemple.com/ja/?class=pugilist",
+    "name": "斗拳手",
+    "sha256": "1fed07e46453eef58cdc0aaf58caa521d8523e900e556517c977df8f18b3aae0"
+  },
+  {
+    "code": "JID_アーチャー",
+    "file": "Archer.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Archer.webp?h=39faec9e",
+    "page": "https://yuphastemple.com/ja/?class=archer",
+    "name": "弓箭手",
+    "sha256": "39faec9ef9a95e7b9003b65e29b670497433cda4799264ac7bd7e5326250da97"
+  },
+  {
+    "code": "JID_ローグ",
+    "file": "Rogue.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Rogue.webp?h=b4042dee",
+    "page": "https://yuphastemple.com/ja/?class=rogue",
+    "name": "恶棍",
+    "sha256": "b4042deef06b7bb4cc3c00c4dab209bb7bbcd4704a9e7ec2fad7b90bc71752a5"
+  },
+  {
+    "code": "JID_重装歩兵",
+    "file": "Armored_Knight.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Armored_Knight.webp?h=619d3773",
+    "page": "https://yuphastemple.com/ja/?class=armored-knight",
+    "name": "重装步兵",
+    "sha256": "619d37730a373ec2e4e670143eca7fa99a69b2122c122589d1d567bc2f619b22"
+  },
+  {
+    "code": "JID_軽騎兵",
+    "file": "Light_Cavalry.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Light_Cavalry.webp?h=ccbe5fd4",
+    "page": "https://yuphastemple.com/ja/?class=light-cavalry",
+    "name": "轻骑兵",
+    "sha256": "ccbe5fd48cd8d27583c796fa17e23c781f39fd95aac14ae20c1c6365dac6588c"
+  },
+  {
+    "code": "JID_戦車兵",
+    "file": "Charioteer.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Charioteer.webp?h=3258bb37",
+    "page": "https://yuphastemple.com/ja/?class=charioteer",
+    "name": "战车兵",
+    "sha256": "3258bb3771487cc1777a3feedeafdfdfbb5d9030ded543ad1b09fe844370791e"
+  },
+  {
+    "code": "JID_騎甲駝兵",
+    "file": "Armored_Ornius_Rider.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Armored_Ornius_Rider.webp?h=d3c9b5ef",
+    "page": "https://yuphastemple.com/ja/?class=armored-ornius-rider",
+    "name": "骑甲鸵兵",
+    "sha256": "d3c9b5efb22ebb0df311aa8548fdcc395c6f3c69b77a2a136ad3b5e56709ca74"
+  },
+  {
+    "code": "JID_天翼兵",
+    "file": "Wing_Soldier.webp",
+    "src": "https://yuphastemple.com/images/classicons/female/Wing_Soldier.webp?h=21de271e",
+    "page": "https://yuphastemple.com/ja/?class=wing-soldier",
+    "name": "天翼兵",
+    "sha256": "21de271e7ec469042d158a57b2b217e3b2f2f05d9002f57f97ed55c5d2ff5759"
+  },
+  {
+    "code": "JID_シャーマン",
+    "file": "Shaman.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Shaman.webp?h=33a25497",
+    "page": "https://yuphastemple.com/ja/?class=shaman",
+    "name": "萨满巫师",
+    "sha256": "33a2549705310f3f3c7c3702d582c10106f4476a6f42e677631785b4f7a5e65d"
+  },
+  {
+    "code": "JID_プリースト",
+    "file": "Priest.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Priest.webp?h=b450d6dd",
+    "page": "https://yuphastemple.com/ja/?class=priest",
+    "name": "牧师",
+    "sha256": "b450d6dd544e0ea6c54b5fd31b8fcc3e394f775535b40b9e15752aff8f3dc5af"
+  },
+  {
+    "code": "JID_シドー",
+    "file": "Shido.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Shido.webp?h=6fd3d530",
+    "page": "https://yuphastemple.com/ja/?class=shido",
+    "name": "侍道",
+    "sha256": "6fd3d530e0e6ca8e9214c44e9a28e69ebb5051a1da57431ea499d2a90368a621"
+  },
+  {
+    "code": "JID_踊り子",
+    "file": "Dancer.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Dancer.webp?h=2a6a62ac",
+    "page": "https://yuphastemple.com/ja/?class=dancer",
+    "name": "舞者",
+    "sha256": "2a6a62aca519f69104d9e68aebd07103e64ed2c9d2ef411c74a57aee2099662e"
+  },
+  {
+    "code": "JID_ウォーリアー",
+    "file": "Warrior.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Warrior.webp?h=063cc288",
+    "page": "https://yuphastemple.com/ja/?class=warrior",
+    "name": "勇士",
+    "sha256": "063cc288bba64761730ddc298d0f9176e5fc5f557ecc96b3caa45df9f46cadc2"
+  },
+  {
+    "code": "JID_鍛冶師",
+    "file": "Blacksmith.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Blacksmith.webp?h=8b3b6b64",
+    "page": "https://yuphastemple.com/ja/?class=blacksmith",
+    "name": "锻造师",
+    "sha256": "8b3b6b64a6120daec635baac5fdf171d182d2df10dec1122336bc15956974291"
+  },
+  {
+    "code": "JID_スナイパー",
+    "file": "Sniper.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Sniper.webp?h=3996a191",
+    "page": "https://yuphastemple.com/ja/?class=sniper",
+    "name": "狙击手",
+    "sha256": "3996a1916adee16ab0b685e76ba1d9a490e635f8ecc351d09d11e7759fbdb408"
+  },
+  {
+    "code": "JID_フォレストナイト",
+    "file": "Forest_Knight.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Forest_Knight.webp?h=dabc0827",
+    "page": "https://yuphastemple.com/ja/?class=forest-knight",
+    "name": "森林骑士",
+    "sha256": "dabc0827f9188f276ed06bd77f82392a6309144c63c32b627f6d234acbe52aed"
+  },
+  {
+    "code": "JID_レンジャー",
+    "file": "Ranger.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Ranger.webp?h=fbaa94a1",
+    "page": "https://yuphastemple.com/ja/?class=ranger",
+    "name": "游侠",
+    "sha256": "fbaa94a1b0aee243c7ceaa38c19a0ce1b447bd20886f10e7c1f2e8fd4a61255e"
+  },
+  {
+    "code": "JID_ガーディアン",
+    "file": "Guardian.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Guardian.webp?h=fd570651",
+    "page": "https://yuphastemple.com/ja/?class=guardian",
+    "name": "卫士",
+    "sha256": "fd57065142827facd6e11cc2db872f0b35469da293a4c5ae3c6bd3768aad7e27"
+  },
+  {
+    "code": "JID_ヘヴィアーマー",
+    "file": "Dreadnought.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Dreadnought.webp?h=55a82de9",
+    "page": "https://yuphastemple.com/ja/?class=dreadnought",
+    "name": "巨型重甲兵",
+    "sha256": "55a82de9c2a9af36276f0598f967c81389951edf1f35d1b3e3c00771ea7750ca"
+  },
+  {
+    "code": "JID_バーディンガー",
+    "file": "Bardinger.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Bardinger.webp?h=afc896f8",
+    "page": "https://yuphastemple.com/ja/?class=bardinger",
+    "name": "荣光骑士",
+    "sha256": "afc896f86567c3556313528da3395e0d91caacdf4664218ab8a64f6d2544466f"
+  },
+  {
+    "code": "JID_カタフラクト",
+    "file": "Cataphract.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Cataphract.webp?h=8e465821",
+    "page": "https://yuphastemple.com/ja/?class=cataphract",
+    "name": "铁甲骑兵",
+    "sha256": "8e4658214e6fd1fc1ea179c8d88d2ecd202c21f4405574748242d5141632ec88"
+  },
+  {
+    "code": "JID_カラドリオス",
+    "file": "Caladrius.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Caladrius.webp?h=e5369a3e",
+    "page": "https://yuphastemple.com/ja/?class=caladrius",
+    "name": "神鸵兵",
+    "sha256": "e5369a3e232f626823d29c31792229b4d5c39785f4923027e20ec325a1800001"
+  },
+  {
+    "code": "JID_ドラグーン",
+    "file": "Dragoon.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Dragoon.webp?h=7ee2666d",
+    "page": "https://yuphastemple.com/ja/?class=dragoon",
+    "name": "驭龙兵",
+    "sha256": "7ee2666d32c01557411899e6729ecf28990cf6a9a9ea0d1c6d4849acc7ed85ce"
+  },
+  {
+    "code": "JID_ウァテス",
+    "file": "Ovate.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Ovate.webp?h=a7dfc6a7",
+    "page": "https://yuphastemple.com/ja/?class=ovate",
+    "name": "先知",
+    "sha256": "a7dfc6a74952716112fcf9d921b7fb3ce41060a80150e0b671fdd117254b5317"
+  },
+  {
+    "code": "JID_ビショップ",
+    "file": "Bishop.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Bishop.webp?h=a172dd0a",
+    "page": "https://yuphastemple.com/ja/?class=bishop",
+    "name": "主教",
+    "sha256": "a172dd0a5c81b698a2d778829d07b274a1262eb551d4417b11fc3a5bc888baf6"
+  },
+  {
+    "code": "JID_トルバドール",
+    "file": "Troubadour.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Troubadour.webp?h=8e79e09b",
+    "page": "https://yuphastemple.com/ja/?class=troubadour",
+    "name": "游唱诗人",
+    "sha256": "8e79e09bd075aa8f65d39953641135d583043fecd82b7a0fa49c40cb7a5fe56d"
+  },
+  {
+    "code": "JID_戦象兵",
+    "file": "Elephant_Rider.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Elephant_Rider.webp?h=a7e11a01",
+    "page": "https://yuphastemple.com/ja/?class=elephant-rider",
+    "name": "战象兵",
+    "sha256": "a7e11a01123d9ea160ec3412221fcaa1ddafebbb0f8fba0660b1ff608c89ba32"
+  },
+  {
+    "code": "JID_ソードマスター",
+    "file": "Swordmaster.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Swordmaster.webp?h=62ce21ec",
+    "page": "https://yuphastemple.com/ja/?class=swordmaster",
+    "name": "刀剑将领",
+    "sha256": "62ce21ece916716e682f04e4d65683d6646f9e3baa2671f45bf25f0845d99a69"
+  },
+  {
+    "code": "JID_ハイエピタフ",
+    "file": "High_Savant.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/High_Savant.webp?h=7794eb7a",
+    "page": "https://yuphastemple.com/ja/?class=high-savant",
+    "name": "高阶墓志铭",
+    "sha256": "7794eb7a91a019c6eb215d6c43d6d912b316a3397dd84bd3d98d16c047399674"
+  },
+  {
+    "code": "JID_バトルマスター",
+    "file": "Battlemaster.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Battlemaster.webp?h=8f383fc6",
+    "page": "https://yuphastemple.com/ja/?class=battlemaster",
+    "name": "战斗将领",
+    "sha256": "8f383fc64f2affcd9a12ae0f2161af0992b9defb6a44de4d3e4bfd3373b26f12"
+  },
+  {
+    "code": "JID_バトルモンク",
+    "file": "War_Monk.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/War_Monk.webp?h=c1bd205a",
+    "page": "https://yuphastemple.com/ja/?class=war-monk",
+    "name": "武僧",
+    "sha256": "c1bd205a4a738aee2a92c62fb482a3016c9099f49296419786c0207fb9fda75a"
+  },
+  {
+    "code": "JID_マスターアーチ",
+    "file": "Bow_Adept.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Bow_Adept.webp?h=7a3f52e7",
+    "page": "https://yuphastemple.com/ja/?class=bow-adept",
+    "name": "宗师射手",
+    "sha256": "7a3f52e7c102913bb0053c77d091e9dca15368f3475f4b9abf5bd46133042d43"
+  },
+  {
+    "code": "JID_ボウナイト",
+    "file": "Bow_Knight.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Bow_Knight.webp?h=d5ff7ad4",
+    "page": "https://yuphastemple.com/ja/?class=bow-knight",
+    "name": "弓骑士",
+    "sha256": "d5ff7ad48c3328d961c4b4bdaf266721d120a940316964a9db7e606bb04aed34"
+  },
+  {
+    "code": "JID_シャドーシーカー",
+    "file": "Shadow_Seeker.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Shadow_Seeker.webp?h=c52d4e60",
+    "page": "https://yuphastemple.com/ja/?class=shadow-seeker",
+    "name": "探影者",
+    "sha256": "c52d4e607d51d015a9eb5c8b6945c20de4d3d8f34b218247dece85b4a55180b6"
+  },
+  {
+    "code": "JID_ホーリーランサー",
+    "file": "Sentinel.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Sentinel.webp?h=27fcbeef",
+    "page": "https://yuphastemple.com/ja/?class=sentinel",
+    "name": "圣枪师",
+    "sha256": "27fcbeefef0d145850920f7327f8fa3df5e5401aa77ef8357ca82b4df917d0aa"
+  },
+  {
+    "code": "JID_フォートレス",
+    "file": "Castle_Knight.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Castle_Knight.webp?h=41350854",
+    "page": "https://yuphastemple.com/ja/?class=castle-knight",
+    "name": "要塞",
+    "sha256": "4135085425c272b140a6a523f7464e3036eae53134abde22a44a9471502e0ac8"
+  },
+  {
+    "code": "JID_オリハルディア",
+    "file": "Orichaldia.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Orichaldia.webp?h=06303760",
+    "page": "https://yuphastemple.com/ja/?class=orichaldia",
+    "name": "奥利哈铁骑",
+    "sha256": "06303760970838616e3eef206ec2f963b7352eb31e2e1800213fb2ae5e5b51e7"
+  },
+  {
+    "code": "JID_グレートナイト",
+    "file": "Great_Knight.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Great_Knight.webp?h=9fae37ac",
+    "page": "https://yuphastemple.com/ja/?class=great-knight",
+    "name": "英勇骑士",
+    "sha256": "9fae37ac515db10aaf74cad5ffb0c6e51be6f3811d5968e488924bae4136fba7"
+  },
+  {
+    "code": "JID_聖天翼兵",
+    "file": "Celestial_Trooper.webp",
+    "src": "https://yuphastemple.com/images/classicons/female/Celestial_Trooper.webp?h=778acf6a",
+    "page": "https://yuphastemple.com/ja/?class=celestial-trooper",
+    "name": "圣天翼兵",
+    "sha256": "778acf6ae09bba6dc70db30fb3d949c206714afe0e813e49626fb7babc0dec8a"
+  },
+  {
+    "code": "JID_ドラゴンマスター",
+    "file": "Bau_Lord.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Bau_Lord.webp?h=d4771669",
+    "page": "https://yuphastemple.com/ja/?class=bau-lord",
+    "name": "飞龙将领",
+    "sha256": "d477166957d0dc883c82569965573a6e44cbb15d6fb0e95aed0b2d409ae9535b"
+  },
+  {
+    "code": "JID_ドルイド",
+    "file": "Druid.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Druid.webp?h=576450a9",
+    "page": "https://yuphastemple.com/ja/?class=druid",
+    "name": "德鲁伊",
+    "sha256": "576450a902703a12eef70bba1884b6c1f2e96c2490bd2efaa1175030d0293e9f"
+  },
+  {
+    "code": "JID_ワイズマン",
+    "file": "Wiseman.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Wiseman.webp?h=dfd58103",
+    "page": "https://yuphastemple.com/ja/?class=wiseman",
+    "name": "贤士",
+    "sha256": "dfd58103ca26daf06b431840e0e6ad304c9098c8c6c52b18b09e5ff374cbab26"
+  },
+  {
+    "code": "JID_ヴァルキュリウム",
+    "file": "Valkyrium.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/Valkyrium.webp?h=6dc59d36",
+    "page": "https://yuphastemple.com/ja/?class=valkyrium",
+    "name": "瓦尔基里姆",
+    "sha256": "6dc59d36cdd6a5bfff155012c49ea27393e8e3690366e45230c8bb46fb8ad22c"
+  },
+  {
+    "code": "JID_ザ・ブレイド",
+    "file": "The_Blade.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Blade.webp?h=ebb2c96f",
+    "page": "https://yuphastemple.com/ja/?class=the-blade",
+    "name": "刃辉神将",
+    "sha256": "ebb2c96f833c6b6925bab6b963c12b421c54b9ca81ae93996f7eb38b925b603b"
+  },
+  {
+    "code": "JID_ジ・アプサラス",
+    "file": "The_Apsara.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Apsara.webp?h=32f2963d",
+    "page": "https://yuphastemple.com/ja/?class=the-apsara",
+    "name": "神乐神将",
+    "sha256": "32f2963d3c85f1372c5ee844f8743d3c94f023fa4fac186d903982fe614eabe2"
+  },
+  {
+    "code": "JID_ジ・エターナル",
+    "file": "The_Eternal.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Eternal.webp?h=b1879320",
+    "page": "https://yuphastemple.com/ja/?class=the-eternal",
+    "name": "永霸神将",
+    "sha256": "b1879320551aa5dc61db87df24ae00d8566cc210a18df4dcc75e8c64c7992c78"
+  },
+  {
+    "code": "JID_ザ・ゴッドハンド",
+    "file": "The_Godhand.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Godhand.webp?h=2022f47c",
+    "page": "https://yuphastemple.com/ja/?class=the-godhand",
+    "name": "破拳神将",
+    "sha256": "2022f47c558708ad37058fe7f795a565524a6c3b346843a30a4d5217be0e73f0"
+  },
+  {
+    "code": "JID_ザ・カラミティ",
+    "file": "The_Calamity.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Calamity.webp?h=e6b2e398",
+    "page": "https://yuphastemple.com/ja/?class=the-calamity",
+    "name": "绝祸神将",
+    "sha256": "e6b2e39867e90113605807cd03c373f30a4a684e2ff7e1ada2348dbb5600776f"
+  },
+  {
+    "code": "JID_ザ・トライデント",
+    "file": "The_Trident.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Trident.webp?h=e33d8bf6",
+    "page": "https://yuphastemple.com/ja/?class=the-trident",
+    "name": "岚枪神将",
+    "sha256": "e33d8bf6517a868cc61e4d279c4840a2b46d59160fefc1ea4c2092d9c58b7478"
+  },
+  {
+    "code": "JID_ザ・キャバリアー",
+    "file": "The_Cavalier.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Cavalier.webp?h=e5a32b04",
+    "page": "https://yuphastemple.com/ja/?class=the-cavalier",
+    "name": "烈骏神将",
+    "sha256": "e5a32b04ae3f2eb13e722a764baf5b3df091e4752621bf44e6d44c2ec0c119b7"
+  },
+  {
+    "code": "JID_ジ・アヴァタール",
+    "file": "The_Avatar.webp",
+    "src": "https://yuphastemple.com/images/classicons/male/The_Avatar.webp?h=fa083ac4",
+    "page": "https://yuphastemple.com/ja/?class=the-avatar",
+    "name": "圣转神将",
+    "sha256": "fa083ac41f56da1b13a3d19217cddb990892146b8b1186ca1729aa39cdeda1ae"
+  }
+]

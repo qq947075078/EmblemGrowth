@@ -9,7 +9,7 @@ public static class OutfitPlanner
 {
     static readonly GrowthRateMasterData Data=GrowthRateMasterData.Default;
     public record Mount(string Id,int Bond);
-    public record Kit(int[] Jobs,Mount[] Mounts,int Stage,int Fame,int Elephant,int Levels,int Minimum,int[] Required);
+    public record Kit(int[] Jobs,Mount[] Mounts,int Stage,int Fame,int Elephant,int Levels,int Minimum,int[] Required,int Route=0,int[]? Confirmed=null,int[]? Inherited=null,string[]? Quests=null,string[]? Excluded=null);
     public record Config(int Job,string Animal,int Bond,int Bonus,int[] Rates);
     public record Exam(int Job,int Chance,bool Unlocked,bool Item,bool? Passed=null);
     public record Input(int Unit,int Level,uint Seed,byte Floor,Config Current,Kit Kit,int[] Weights,
@@ -31,7 +31,7 @@ public static class OutfitPlanner
     };
     static ClassGrowthData Job(int id)=>id>=0&&id<Data.ClassRoster.Length?Data.ClassRoster[id]:
         throw new ArgumentException("职业不存在");
-    static bool Allowed(UnitGrowthData unit,ClassGrowthData job,int stage)=>
+    internal static bool Allowed(UnitGrowthData unit,ClassGrowthData job,int stage)=>
         job.IsAvailableTo(unit)&&(!FootOnly(unit)||job.AllowedAnimalType==null)&&
         (stage==0||Certificate(job) switch{3 or 4=>stage>=4,6=>stage>=5,_=>true});
 
@@ -49,6 +49,7 @@ public static class OutfitPlanner
             k.Jobs.Length>Data.ClassRoster.Length||!k.Jobs.Contains(c.Job)||k.Jobs.Distinct().Count()!=k.Jobs.Length||
             k.Jobs.Any(id=>!Allowed(unit,Job(id),k.Stage)))
             throw new ArgumentException("请核对职业资格、角色限制和篇章进度");
+        if(!ProgressRules.Eligible(p,c.Job))throw new ArgumentException("当前职业与主角路线不符");
         if(k.Mounts.Length>Data.Animals.Count||k.Mounts.Select(a=>a.Id).Distinct().Count()!=k.Mounts.Length||
             k.Mounts.Any(a=>!Data.Animals.ContainsKey(a.Id)||a.Bond is <0 or >5)||
             c.Animal!=""&&(!k.Mounts.Any(a=>a.Id==c.Animal)||!Job(c.Job).CanDeploy(Data.Animals[c.Animal])))
@@ -80,6 +81,7 @@ public static class OutfitPlanner
         Validate(p,Data.UnitRoster[p.Unit]);
         List<(int,Mount?)> choices=[];
         foreach(int id in p.Kit.Jobs){
+            if(!ProgressRules.Eligible(p,id))continue;
             choices.Add((id,null));
             foreach(var mount in p.Kit.Mounts)
                 if(Job(id).CanDeploy(Data.Animals[mount.Id]))choices.Add((id,mount));
@@ -118,7 +120,7 @@ public static class OutfitPlanner
         var k=p.Kit;
         var job=Job(exam.Job);
         int tier=Certificate(job);
-        if(!exam.Unlocked||k.Stage==0||!Allowed(unit,job,k.Stage)||k.Jobs.Contains(exam.Job)||tier<0||
+        if(!exam.Unlocked||!ProgressRules.Eligible(p,exam.Job,true)||k.Stage==0||!Allowed(unit,job,k.Stage)||k.Jobs.Contains(exam.Job)||tier<0||
             exam.Chance is <1 or >100||p.Tickets<=0)
             throw new ArgumentException("请确认游戏内可以报考、合格率大于零，且仍有次数");
         if(k.Stage<=2&&(tier==1&&k.Fame<4||tier==2&&k.Fame<8))

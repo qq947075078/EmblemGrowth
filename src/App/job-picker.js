@@ -1,7 +1,13 @@
 // Keep selection values as original class indices. Browsing a tier never commits a change.
+function jobIcon(j){
+ return j?.icon?'<img class="jobIcon" src="classicons/'+j.icon+'" width="32" height="32" alt="" aria-hidden="true" onerror="this.hidden=true">':''
+}
+function jobLock(j,unit){
+ return j.femaleOnly&&!unit.female?'仅限女性':j.mountType&&unit.footOnly?'该角色仅限步行':''
+}
 function jobCaption(index){
  const j=catalog.jobs[index];
- return j?'<span class="jobTier">'+j.tier+'</span>'+txt(j.name):'仅当前配置'
+ return j?jobIcon(j)+'<span class="jobTier">'+j.tier+'</span>'+txt(j.name):'仅当前配置'
 }
 function jobField(id,value){
  const heading=id==='job'?'职业':'备选职业';
@@ -29,10 +35,10 @@ function chooseJob(id){
    for(const button of el('tierTabs').children)button.setAttribute('aria-pressed',String(button.dataset.tier===tier));
    el('jobList').innerHTML=catalog.jobs.map((j,i)=>{
      if(j.tier!==tier)return '';
-     const locked=j.femaleOnly&&!unit.female;
-     const note=locked?'仅限女性':j.mountType?'坐骑 · '+j.mountType:'';
+     const locked=jobLock(j,unit);
+     const note=locked||(j.mountType?'坐骑 · '+j.mountType:'');
      return '<button type="button" data-job="'+i+'" aria-pressed="'+(i===selected)+'" '+(locked?'disabled':'')+'>'+
-       '<span>'+txt(j.name)+'</span>'+(note?'<small>'+note+'</small>':'')+'</button>'
+       jobIcon(j)+'<span>'+txt(j.name)+(note?'<small>'+note+'</small>':'')+'</span></button>'
    }).join('');
    el('jobList').scrollTop=0;
  }

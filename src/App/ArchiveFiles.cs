@@ -36,7 +36,18 @@ internal static class ArchiveFiles
         var uri = await request.Completion.Task.ConfigureAwait(false);
         if (uri is null) return false;
 
-        await Task.Run(() => WriteDocument(resolver, uri, bytes)).ConfigureAwait(false);
+        await Task.Run(() =>
+        {
+            WriteDocument(resolver, uri, bytes);
+            string check;
+            try { check = ReadDocument(resolver, uri); }
+            catch (Exception ex)
+            {
+                throw new IOException("已写入，但无法回读核验。请换一个本地位置导出", ex);
+            }
+            if (!string.Equals(json, check, StringComparison.Ordinal))
+                throw new IOException("备份回读内容不一致，请换一个位置重新导出");
+        }).ConfigureAwait(false);
         return true;
     }
 

@@ -44,8 +44,64 @@ function upgradeToV2(a,legacy){
  a.schemaVersion=ARCHIVE_VERSION;
  return a
 }
-function validateArchive(raw,external=false){
- const a=typeof raw==='string'?JSON.parse(raw):clone(raw);
+function matchesSpend(profile,step,tx){
+ const spend=step.sharedSpend;
+ if(!spend||!tx||tx.profileId!==profile.id||tx.branchId!==profile.branchId||tx.tier!==spend.tier)return false;
+ const count=step.exam?1:step.skips;
+ return count>0&&tx.delta===-count&&
+  (step.exam?['exam','qual_exam'].includes(tx.kind):tx.kind==='align_exam')&&
+  spend.count===(tx.tier===4?0:count)&&spend.elephant===(tx.tier===4?count:0)
+}
+// Disk v3 shares checkpoint profiles by exact content. Live profiles stay separate.
+// Every save is self-contained; rolling history and checkpoint order are independent.
+const STORAGE_VERSION=3,EXPORT_BYTES=8*1024*1024;
+function packArchive(a){
+ const profilePool=[],byText=new Map(),byObject=new Map();
+ function ref(profile){
+  if(byObject.has(profile))return byObject.get(profile);
+  const key=JSON.stringify(profile);
+  if(!byText.has(key)){
+   byText.set(key,profilePool.length);
+   profilePool.push(profile)
+  }
+  const id=byText.get(key);byObject.set(profile,id);return id
+ }
+ const checkpoints=a.checkpoints.map(({profiles,...cp})=>({...cp,profileRefs:profiles.map(ref)}));
+ return {...a,schemaVersion:STORAGE_VERSION,checkpoints,profilePool}
+}
+function unpackArchive(a){
+ if(a?.schemaVersion!==STORAGE_VERSION){
+  if(a&&Object.hasOwnProperty.call(a,'profilePool'))throw Error('检查点格式与档案版本不符');
+  return a
+ }
+ const pool=a.profilePool,used=new Set();
+ if(!Array.isArray(pool)||pool.length>50000||!Array.isArray(a.checkpoints)||a.checkpoints.length>500)
+  throw Error('检查点索引表异常');
+ for(const cp of a.checkpoints){
+  if(!cp||typeof cp!=='object'||Array.isArray(cp)||'profiles' in cp||!Array.isArray(cp.profileRefs)||!cp.profileRefs.length||cp.profileRefs.length>100)
+   throw Error('检查点成员索引异常');
+  cp.profiles=cp.profileRefs.map(id=>{
+   if(!Number.isInteger(id)||id<0||id>=pool.length)throw Error('检查点引用不存在');
+   used.add(id);return pool[id]
+  });
+  delete cp.profileRefs
+ }
+ if(used.size!==pool.length)throw Error('存在未引用的检查点档案');
+ delete a.profilePool;a.schemaVersion=ARCHIVE_VERSION;
+ return a
+}
+function archiveCopy(a){
+ return unpackArchive(clone(a?.schemaVersion===ARCHIVE_VERSION&&Array.isArray(a.checkpoints)?packArchive(a):a))
+}
+function backupBytes(wire){return new TextEncoder().encode(JSON.stringify(wire)).byteLength}
+function archivePayload(data){
+ const wire=packArchive(data),size=backupBytes(wire);
+ if(size>EXPORT_BYTES)toast('存档超过 8 MiB 导出上限，本地仍可保存。请在「更多」管理检查点。');
+ else if(size>=SOFT_ARCHIVE_WARN_BYTES)toast('备份已达 6 MiB，请及时导出或管理未标记检查点');
+ return wire
+}
+function validateArchive(raw,external=false,detached=false){
+ const a=typeof raw==='string'?unpackArchive(JSON.parse(raw)):detached?unpackArchive(raw):archiveCopy(raw);
  const valid=(ok,why='档案结构或数值异常')=>{if(!ok)throw Error(why)};
  const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
  const array=(v,n,min,max)=>Array.isArray(v)&&v.length===n&&v.every(x=>integer(x,min,max));
@@ -68,6 +124,10 @@ function validateArchive(raw,external=false){
   valid(typeof r.createdAt==='string'&&r.createdAt.length<=40,'周目时间异常');
   runIds.add(r.id)
  }
+ function checkList(list,refs){
+  if(list!=null)valid(Array.isArray(list)&&list.length<=refs.length&&new Set(list).size===list.length&&list.every(id=>refs.includes(id)),'职业图鉴进度异常')
+ }
+ const questKeys=catalog.quests.map(q=>q.key),jobCodes=catalog.jobs.map(j=>j.code);
  // Validate branches & ledgers
  valid(Array.isArray(a.branches)&&a.branches.length>0&&a.branches.length<=200,'分支数据异常');
  const branchMap=new Map();
@@ -80,6 +140,7 @@ function validateArchive(raw,external=false){
   valid(typeof b.createdAt==='string'&&b.createdAt.length<=40,'分支时间异常');
   valid(integer(b.inventoryRev??0,0,1000000000),'库存版本号异常');
   b.inventoryRev??=0;
+  checkList(b.questLog,questKeys);
   validateInventory(b.inventory);
   branchMap.set(b.id,b)
  }
@@ -117,6 +178,14 @@ function validateArchive(raw,external=false){
    valid(tx.refTxId===null||txMap.has(tx.refTxId),'流水关联交易不存在');
    valid(tx.undoneBy===null||idStr(tx.undoneBy),'流水撤回标记异常');
    valid(typeof tx.note==='string'&&tx.note.length<=160,'流水备注异常');
+   if(['exam','qual_exam','align_exam'].includes(tx.kind)){
+    valid(tx.profileId!==null&&tx.tier>=0&&tx.delta<0&&tx.refTxId===null,'支出流水缺少档案或数量异常')
+   }
+   if(tx.kind==='undo'){
+    const original=txMap.get(tx.refTxId)?.tx;
+    valid(original&&['exam','align_exam','qual_exam'].includes(original.kind)&&original.undoneBy===tx.id&&
+     original.profileId===tx.profileId&&original.tier===tx.tier&&original.delta===-tx.delta,'返还与原交易不匹配')
+   }
    txMap.set(tx.id,{tx,index:i})
   }
   for(const {tx,index:idx} of txMap.values()){
@@ -135,6 +204,61 @@ function validateArchive(raw,external=false){
   valid(idStr(x.id)&&runIds.has(x.runId)&&branchMap.has(x.branchId),'档案实例归属异常');
   const br=branchMap.get(x.branchId);
   valid(br.runId===x.runId,'档案与分支周目不一致');
+  if(x.timeline!=null){
+   const t=x.timeline;
+   valid(obj(t)&&integer(t.end,2,99)&&typeof t.unlimited==='boolean'&&Array.isArray(t.points)&&t.points.length<=12,'培养节点异常');
+   if(t.targets!=null)valid(array(t.targets,9,0,999),'分阶段属性目标异常');
+   if(t.hard!=null)valid(Array.isArray(t.hard)&&t.hard.length<=9&&array(t.hard,t.hard.length,0,8),'分阶段必达属性异常');
+   if(t.allowExtraExam!=null)valid(typeof t.allowExtraExam==='boolean','额外考试开关异常');
+   if(t.extraExamTier!=null)valid(integer(t.extraExamTier,0,4),'额外考试档位异常');
+   if(t.reference!=null){
+    const r=t.reference;
+    valid(obj(r)&&integer(r.level,1,t.end-1)&&typeof r.panel==='boolean'&&array(r.final,9,0,999)&&array(r.weights,9,0,100),'原计划对照数据异常')
+   }
+   let last=0,stage=1,fame=0;
+   for(const m of t.points){
+    valid(obj(m)&&integer(m.level,last+1,t.end-1)&&integer(m.stage,stage,5)&&integer(m.fame,fame,99)&&Array.isArray(m.jobs),'培养节点顺序异常');
+    if(m.supply!=null)valid(array(m.supply,5,0,999),'预计补给异常');
+    checkList(m.jobs,jobCodes);last=m.level;stage=m.stage;fame=m.fame
+   }
+  }
+  if(x.savedPlans!=null){
+   valid(Array.isArray(x.savedPlans)&&x.savedPlans.length<=12,'培养方案数量异常');
+   const spIds=new Set();
+   for(const sp of x.savedPlans){
+    valid(obj(sp)&&idStr(sp.id)&&!spIds.has(sp.id)&&typeof sp.name==='string'&&sp.name.trim().length>0&&sp.name.length<=40,'培养方案名称异常');
+    valid(['timeline','plan','training','free'].includes(sp.mode),'培养方案模式异常');
+    valid(typeof sp.createdAt==='string'&&sp.createdAt.length<=40,'培养方案时间异常');
+    valid(integer(sp.startLevel,1,98)&&integer(sp.endLevel,sp.startLevel+1,99)&&seedOk(sp.seed),'培养方案等级或种子异常');
+    valid(array(sp.weights,9,0,100),'培养方案权重异常');
+    if(sp.targets!=null)valid(array(sp.targets,9,0,999),'培养方案目标异常');
+    if(sp.hard!=null)valid(Array.isArray(sp.hard)&&sp.hard.length<=9&&array(sp.hard,sp.hard.length,0,8),'培养方案必达项异常');
+    if(sp.allowExtraExam!=null)valid(typeof sp.allowExtraExam==='boolean','培养方案额外考试开关异常');
+    if(sp.extraExamTier!=null)valid(integer(sp.extraExamTier,0,4),'培养方案额外考试档位异常');
+    valid(typeof sp.unlimited==='boolean'&&integer(sp.tickets,0,40),'培养方案预算异常');
+    if(sp.swapMode!=null)valid(['none','single','kit','all'].includes(sp.swapMode),'培养方案换职模式异常');
+    if(sp.swaps!=null)valid(integer(sp.swaps,0,98),'培养方案换职次数异常');
+    if(sp.scope!=null)valid(['current','kit','all'].includes(sp.scope),'培养方案范围异常');
+    if(sp.points!=null){
+     valid(Array.isArray(sp.points)&&sp.points.length<=12,'培养方案节点异常');
+     let pLast=0,pStage=1,pFame=0;
+     for(const pm of sp.points){
+      valid(obj(pm)&&integer(pm.level,pLast+1,sp.endLevel-1)&&integer(pm.stage,pStage,5)&&integer(pm.fame,pFame,99)&&Array.isArray(pm.jobs),'培养方案节点顺序异常');
+      if(pm.supply!=null)valid(array(pm.supply,5,0,999),'培养方案补给异常');
+      checkList(pm.jobs,jobCodes);pLast=pm.level;pStage=pm.stage;pFame=pm.fame
+     }
+    }
+    const sm=sp.summary;
+    valid(obj(sm)&&integer(sm.score,0,1000000)&&array(sm.totalGains,9,0,999)&&array(sm.endPanel,9,0,999)&&
+     integer(sm.exams,0,1000000)&&integer(sm.changes,0,999)&&typeof sm.limited==='boolean','培养方案摘要异常');
+    if(sm.startPanel!=null)valid(array(sm.startPanel,9,0,999),'培养方案起始面板异常');
+    if(sm.caps!=null)valid(array(sm.caps,9,1,999),'培养方案上限异常');
+    if(sm.baselineScore!=null)valid(integer(sm.baselineScore,0,1000000),'培养方案基线分异常');
+    if(sm.jobSummary!=null)valid(typeof sm.jobSummary==='string'&&sm.jobSummary.length<=160,'培养方案职业摘要异常');
+    spIds.add(sp.id)
+   }
+  }
+  checkList(x.questLog,questKeys);checkList(x.atlasExcluded,jobCodes);
   valid(typeof x.trial==='boolean','档案试算标记异常');
   if(x.legacyStock!=null)valid(array(x.legacyStock,4,0,999),'旧库存保留值异常');
   if(x.legacyElephant!=null)valid(integer(x.legacyElephant,0,999),'旧战象证保留值异常');
@@ -165,6 +289,8 @@ function validateArchive(raw,external=false){
    const k=t.kit;
    if(t.weights!=null)valid(array(t.weights,9,0,100));
    if(k!=null){
+    valid(obj(k)&&integer(k.route??0,0,4),'主角路线无效');
+    for(const list of [k.confirmed,k.inherited])if(list!=null)valid(Array.isArray(list)&&list.length<=catalog.jobs.length&&array(list,list.length,0,catalog.jobs.length-1)&&new Set(list).size===list.length,'可报考职业记录无效');
     valid(obj(k)&&integer(k.stage,0,5)&&integer(k.fame,0,99)&&integer(k.elephant,0,999));
     valid(integer(k.levels,1,98)&&integer(k.minimum,0,9)&&Array.isArray(k.required)&&k.required.length<=9&&array(k.required,k.required.length,0,8));
     valid(Array.isArray(k.jobs)&&k.jobs.length>0&&k.jobs.length<=catalog.jobs.length&&array(k.jobs,k.jobs.length,0,catalog.jobs.length-1)&&new Set(k.jobs).size===k.jobs.length);
@@ -192,7 +318,10 @@ function validateArchive(raw,external=false){
     valid(n<=98&&array(g.waits,n,0,40)&&integer(g.index,0,n)&&integer(g.minimum,0,9));
     valid(Array.isArray(g.required)&&g.required.length<=9&&array(g.required,g.required.length,0,8));
     // In shared mode another member may have spent stock after adoption; live check blocks stale execution.
-    valid(total(g.waits)<=Math.min(t.tickets,sharedFormal?40:(m?.stock?.[m.tier]??40)));
+    if(g.resourceTier!=null)valid(integer(g.resourceTier,0,4)&&m&&!g.training&&!g.outfit&&!g.manual&&
+     (g.resourceTier===4?k!=null:g.resourceTier===m.tier),'全队路线证书类型异常');
+    const available=g.resourceTier===4?k.elephant:m?.stock?.[m.tier];
+    valid(total(g.waits)<=Math.min(t.tickets,sharedFormal?40:(available??40)));
     const plan=g.training;
     const manualPlan=g.manual;
     if(manualPlan!=null){
@@ -238,14 +367,16 @@ function validateArchive(raw,external=false){
   valid(typeof x.nick==='string'&&x.nick.length<=128&&integer(x.base,1,99)&&[0,2].includes(x.floor));
   valid(array(x.weights,9,0,100)&&Array.isArray(x.rows)&&x.base+x.rows.length<=99&&x.rows.every(r=>array(r,9,-1,2)));
   valid(Array.isArray(x.done)&&(!x.done.length||seedOk(x.seed)));
-  const txMap=branchLedgerMaps.get(x.branchId);
+  const txMap=branchLedgerMaps.get(x.branchId),usedTx=new Set();
   for(const step of x.done){
    state(step);valid(integer(step.skips??0,0,8));valid(seedOk(step.seed)&&typeof step.exam==='boolean');
    if(step.txId!=null){
     valid(idStr(step.txId),'操作流水引用异常');
-    if(!isSnapshot&&sharedFormal)valid(txMap.has(step.txId),'操作引用了不存在的库存流水')
+    valid(!usedTx.has(step.txId)&&matchesSpend(x,step,txMap.get(step.txId)?.tx),'库存流水重复或与档案支出不符');
+    usedTx.add(step.txId)
    }
    if(step.sharedSpend!=null){
+    valid(step.txId!=null,'共享支出缺少对应交易');
     valid(obj(step.sharedSpend)&&integer(step.sharedSpend.tier,0,4)&&integer(step.sharedSpend.count,0,8)&&integer(step.sharedSpend.elephant,0,1),'共享支出记录异常')
    }
   }
@@ -280,18 +411,19 @@ function validateArchive(raw,external=false){
  // Validate checkpoints
  a.checkpoints??=[];
  valid(Array.isArray(a.checkpoints)&&a.checkpoints.length<=500,'检查点数量异常');
- const cpIds=new Set();
+ const cpIds=new Set(),checkedProfiles=new Set();
  for(const cp of a.checkpoints){
   valid(obj(cp)&&idStr(cp.id)&&!cpIds.has(cp.id)&&runIds.has(cp.runId)&&branchMap.has(cp.branchId),'检查点归属异常');
   valid(branchMap.get(cp.branchId).runId===cp.runId,'检查点周目不一致');
   valid(cp.profileId===null||idStr(cp.profileId),'检查点角色引用异常');
   valid(typeof cp.when==='string'&&cp.when.length<=40&&typeof cp.reason==='string'&&cp.reason.length<=128,'检查点元信息异常');
   valid(typeof cp.pinned==='boolean'&&integer(cp.ledgerCount,0,5000),'检查点标记异常');
+  checkList(cp.questLog,questKeys);
   validateInventory(cp.inventory);
   valid(Array.isArray(cp.profiles)&&cp.profiles.length>0&&cp.profiles.length<=100,'检查点档案快照异常');
   const snapIds=new Set();
   for(const px of cp.profiles){
-   validateProfile(px,true);
+   if(!checkedProfiles.has(px)){validateProfile(px,true);checkedProfiles.add(px)}
    valid(px.branchId===cp.branchId&&!snapIds.has(px.id),'检查点档案归属异常');
    snapIds.add(px.id)
   }
@@ -304,14 +436,45 @@ function save(reason='进度更新'){
  for(const x of archive.files)x.unitKey=catalog.units[x.unit].portrait;
  const data=validateArchive(archive);
  archive=data;s=archive.files[archive.index];
- const size=JSON.stringify(data).length;
- if(size>SOFT_ARCHIVE_WARN_BYTES)toast('当前存档体积接近 8 MiB 上限，建议清理冗余分支或未标记检查点');
- writing=writing.catch(()=>{}).then(()=>rpc('save',{archive:data,reason}));
+ // Snapshot the compact payload now, even if a prior asynchronous write is pending.
+ const payload=clone(archivePayload(data));
+ writing=writing.catch(()=>{}).then(()=>rpc('save',{archive:payload,reason}));
  writing.catch(()=>toast('保存失败，请先导出备份再重试'));
  return writing
 }
+function cleanupIds(a){
+ const sources=new Set(a.branches.map(b=>b.sourceCheckpointId));
+ const auto=a.checkpoints.filter(c=>c.branchId===a.activeBranchId&&!c.pinned);
+ return new Set(auto.slice(0,-10).filter(c=>!sources.has(c.id)).map(c=>c.id))
+}
+function storagePanel(){
+ const wire=packArchive(archive),bytes=backupBytes(wire),count=cleanupIds(archive).size;
+ const amount=bytes<1048576?Math.ceil(bytes/1024)+' KiB':(bytes/1048576).toFixed(2)+' MiB';
+ return '<div class="line"><b>备份容量</b><span class="badge">'+amount+' / 8 MiB</span></div>'+
+  '<progress id="archiveSize" style="width:100%;accent-color:var(--leaf)" max="'+EXPORT_BYTES+'" value="'+bytes+'"></progress>'+
+  '<p class="hint">'+wire.checkpoints.length+' 个检查点 · 相同角色快照只保存一份。新版备份请用 1.5.0 或更新版本读取。</p>'+
+  (bytes>=SOFT_ARCHIVE_WARN_BYTES?'<p class="note">'+(bytes>EXPORT_BYTES?'当前已超过导出上限。':'接近导出上限，请及时备份。')+'</p>':'')+
+  (count?'<button id="trimCheckpoints" class="text cta" onclick="reviewCleanup()">管理本分支旧检查点 · '+count+' 个可清理</button>':'')
+}
+function reviewCleanup(){
+ const original=archive,ids=cleanupIds(original);
+ if(!ids.size)return;
+ const keep=c=>!ids.has(c.id);
+ const smaller={...original,checkpoints:original.checkpoints.filter(keep)};
+ const delta=backupBytes(packArchive(original))-backupBytes(packArchive(smaller));
+ ask('清理 '+ids.size+' 个旧检查点？','仅清理「'+currentBranch().name+'」的旧自动点，预计减少 '+Math.floor(delta/1024)+' KiB。保留最近 10 个自动点、关键标记、分支来源和所有角色撤回记录。清理前会自动保存快照。',async()=>{
+  if(archive!==original)return toast('存档已变更，请重新核对');
+  const ok=await commitArchive(cand=>{
+   if(archive!==original)return false;
+   const allowed=cleanupIds(cand);
+   if([...ids].some(id=>!allowed.has(id)))return false;
+   cand.checkpoints=cand.checkpoints.filter(keep)
+  },'清理旧检查点前',{go:5});
+  if(ok)toast('已清理 '+ids.size+' 个旧检查点')
+ })
+}
 function backupPanel(rescue=false){
- return '<section class="card"><h2>备份与恢复</h2><p class="hint">保留最近 20 份变更前的全部档案。恢复会替换当前档案，操作前会自动留一份快照。关键节点可在「队伍 → 检查点」中长期标记保留。卸载前请导出 JSON。</p>'+
+ return '<section class="card"><h2>备份与恢复</h2><p class="hint">保留最近 20 份变更前的全部档案。恢复会替换当前档案，操作前会自动留一份快照。关键节点可在「队伍 → 检查点」中长期标记保留。卸载前请导出 JSON。</p>'+(rescue?'':storagePanel())+
  '<div class="grid two">'+(rescue?'':'<button id="exportFile" class="secondary" onclick="exportFile()">导出备份</button>')+
  '<button id="importFile" onclick="importFile()">导入备份</button></div>'+
  '<button class="text cta" onclick="showHistory()" id="history">查看快照与恢复已删档案</button><div id="historyList"></div></section>'
@@ -327,7 +490,9 @@ async function pickBackup(op){
  buttons.forEach(b=>b.disabled=true);
  try{
   if(op==='export'){
-   if(await rpc('export',{archive:validateArchive(archive)}))toast('备份已导出');
+   const wire=packArchive(validateArchive(archive));
+   if(backupBytes(wire)>EXPORT_BYTES)throw Error('超过 8 MiB 导出上限，请先管理检查点');
+   if(await rpc('export',{archive:wire}))toast('备份已导出');
    return
   }
   const text=await rpc('import');
@@ -364,7 +529,7 @@ async function reviewImport(text,external){
   restoreBusy=true;el('app').inert=true;
   try{
    await writing.catch(()=>{});
-   await rpc('save',{archive:target,reason:title+'前'});
+   await rpc('save',{archive:archivePayload(target),reason:title+'前'});
    writing=Promise.resolve();archive=target;s=f;discard();planned=null;
    restoreBusy=false;go(3);toast(title+'成功')
   }catch(err){toast('未替换当前档案。'+err.message)}
@@ -375,8 +540,9 @@ async function boot(){
  const data=await rpc('boot');catalog=data.catalog;initDashboard(data.settings);
  try{
   const raw=data.archive==null?{index:0,files:[fresh(true)]}:JSON.parse(data.archive);
-  archive=validateArchive(raw);s=archive.files[archive.index];rememberUnit();
-  if(raw.schemaVersion!==ARCHIVE_VERSION)await save('旧版迁移前');
+  const migrate=raw.schemaVersion!==STORAGE_VERSION;
+  archive=validateArchive(raw,false,true);s=archive.files[archive.index];rememberUnit();
+  if(migrate)await save('旧版迁移前');
   render()
  }catch(err){
   el('sub').textContent='无法打开档案，原数据已保留';

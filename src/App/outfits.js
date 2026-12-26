@@ -32,8 +32,9 @@ function outfits(){
  '<details id="beasts"><summary id="beastCount"></summary><small>每种坐骑填写可用个体的友好度。未装备时不加坐骑修正。</small><div id="beastShelf"></div></details>'+
  '<div class="grid two">'+input('rigLevels','连续升级数',k.levels,1,99-lv())+input('rigMin','每级最低涨项',k.minimum,0,9)+'</div>'+
  '<details id="rigOptions"><summary>必涨属性与权重</summary><div class="must">'+names.map((n,i)=>'<button id="need'+i+'" aria-pressed="'+k.required.includes(i)+'" onclick="needStat(this)">'+n+'</button>').join('')+'</div><div class="grid stats">'+names.map((n,i)=>input('rw'+i,n,s.weights[i],0,100)).join('')+'</div></details>'+
- '<details id="resources"><summary>篇章、考试与证书库存</summary>'+select('stage','当前篇章',stages,k.stage)+
+ '<details id="resources"><summary>篇章、考试与证书库存</summary>'+select('stage','当前篇章',stages,k.stage)+select('protagonist','主角路线',protagonistRoutes,k.route||0)+
  '<div class="grid two">'+input('fame','名声',k.fame,0,99)+input('budget7','考试预算',s.tickets,0,40)+input('elephant','战象兵专用证',k.elephant,0,999)+'</div>'+
+ '<details id="access"><summary id="accessCount"></summary><p class="hint">单独勾选已在实机核对技能、剧情、物品和合格率的可报考职业。图鉴已解锁的职业自动参与全职业试算，可在图鉴中排除。这里只供试算，不授予资格。跨线共享职业解锁，名声和角色资格各线独立。换篇章或主角后请重新核实。舞者在前两部由蕾达任务取得，请在已取得清单登记。</p><div id="accessJobs"></div><details><summary>查看排除原因</summary><div id="accessLocked"></div></details></details>'+
  '<p class="hint">第三部按无保底推演。请按游戏填写当前库存和本次考试保底。普通证按目标阶位扣除。</p></details>'+
  '<div id="rigLimits">'+optionsPanel()+'</div>'+
  '<div class="grid two"><button id="saveKit" class="secondary" onclick="saveKit()">保存清单</button><button class="primary" id="rankKit" onclick="rankKit(true)">零消耗比较</button></div><div id="kitNote" role="status"></div></section>'+
@@ -41,7 +42,7 @@ function outfits(){
  '<section class="card" id="freeResults"><div class="line"><h2>零消耗方案</h2><span id="fitCount" class="badge"></span></div>'+
  '<div class="grid two">'+select('gearFilter','范围',['全部配置','仅装备坐骑','仅未装备','仅当前职业'],0)+select('gearSort','优先比较',['加权分','涨项次数','总点数'],0)+'</div><div id="ranked"></div></section>'+
  '<section class="card" id="takeExam" hidden oninput="invalidateExam()"><h2>报考新职业</h2><p class="hint">先在上方填写篇章与库存。按游戏显示填写合格率，已取得的职业不重复报考。</p>'+
- '<label>待考职业<select id="testJob"></select></label><div id="examRules"></div>'+
+ '<label>待考职业<span class="jobSelect"><span id="examIcon"></span><select id="testJob"></select></span></label><div id="examRules"></div>'+
  input('chance7','实机合格率（%）',0,0,100)+
  '<label class="check7"><input id="eligible7" type="checkbox">已核对技能、篇章、任务及实机可报考状态</label>'+
  '<label class="check7" id="itemRow" hidden><input id="special7" type="checkbox">已持有该职业专属物品，未被其他人占用</label>'+
@@ -51,7 +52,8 @@ function outfits(){
 function initOutfits(){
  el('gearSort').onchange=el('gearFilter').onchange=paintRanks;
  el('testJob').onchange=examRules;
- el('stage').onchange=()=>{drawJobs();examChoices()};
+ el('stage').onchange=el('protagonist').onchange=resetAccess;
+ updateProgress();
  el('jobQuery').oninput=drawJobs;
  el('limTier').closest('label').hidden=true;
  el('limStockBox').querySelector('p').textContent=isSharedActive(s)?'当前分支已启用共享库存，普通证和战象证按分支账本实时扣除。如需调整请前往「队伍 → 盘点库存」。':'报考普通职业时，按目标阶位扣一张证。库存未启用时只能比较，不能确认普通考试。';
@@ -68,9 +70,11 @@ function drawJobs(){
  const groups=new Map();
  catalog.jobs.forEach((j,i)=>{
   const owned=k.jobs.includes(i);
+  if(!owned&&j.certificate===5&&[1,2].includes(+el('stage').value)&&
+     (+el('protagonist').value!==4||catalog.units[s.unit].portrait!=='U006'))return;
   if(!j.name.includes(query)||only&&!owned||!owned&&!allowedJob(j,+el('stage').value))return;
   if(!groups.has(j.tier))groups.set(j.tier,[]);
-  groups.get(j.tier).push('<button id="own'+i+'" '+(current(s).job===i?'disabled':'')+' aria-pressed="'+owned+'" onclick="ownJob('+i+')">'+(owned?'✓ ':'')+txt(j.name)+'</button>')
+  groups.get(j.tier).push('<button id="own'+i+'" '+(current(s).job===i?'disabled':'')+' aria-pressed="'+owned+'" onclick="ownJob('+i+')">'+jobIcon(j)+(owned?'✓ ':'')+txt(j.name)+'</button>')
  });
  el('jobShelf').innerHTML=[...groups].map(([tier,btns])=>'<small>'+tier+'</small><div>'+btns.join('')+'</div>').join('')||'<p>没有匹配的职业</p>'
 }
@@ -78,7 +82,7 @@ function ownJob(i){
  const k=wardrobe.k;
  if(i===current(s).job)return;
  k.jobs=k.jobs.includes(i)?k.jobs.filter(v=>v!==i):[...k.jobs,i];
- clearRanks();drawJobs();examChoices()
+ clearRanks();drawJobs();updateProgress();examChoices()
 }
 function drawMounts(){
  const k=wardrobe.k;
@@ -111,7 +115,7 @@ function clearRanks(){
 function kitChanged(e){
  if(e.target.id==='jobQuery')return;
  clearRanks();
- if(e.target.id==='fame')examChoices()
+ if(e.target.id==='fame'){updateProgress();examChoices()}
 }
 function rigMode(exam){
  el('takeExam').hidden=!exam;el('freeResults').hidden=exam;
@@ -125,7 +129,7 @@ function outfitInput(k){
    weights:s.weights,tickets:s.tickets,limits:effectiveLimits(s)}
 }
 function readKit(){
- const kit={...clone(wardrobe.k),stage:+el('stage').value,fame:number('fame'),elephant:isSharedActive(s)?effectiveElephant(s):number('elephant'),
+ const kit={...clone(wardrobe.k),route:+el('protagonist').value,confirmed:[...el('accessJobs').querySelectorAll('[data-confirmed]:checked')].map(b=>+b.dataset.confirmed),stage:+el('stage').value,fame:number('fame'),elephant:isSharedActive(s)?effectiveElephant(s):number('elephant'),
   minimum:number('rigMin'),levels:number('rigLevels'),required:names.map((_,i)=>i).filter(i=>el('need'+i).getAttribute('aria-pressed')==='true')};
  return {...outfitInput(kit),weights:names.map((_,i)=>number('rw'+i)),tickets:number('budget7'),limits:readEffectiveLimits()}
 }
@@ -193,7 +197,7 @@ function examChoices(){
  el('testJob').innerHTML='<option value="">'+(stage?'选择游戏中可报考的职业':'请先在上方选择篇章')+'</option>'+
   catalog.jobs.map((j,i)=>{
    const tier=j.certificate;
-   if(!stage||tier<0||wardrobe.k.jobs.includes(i)||!allowedJob(j,stage)||
+   if(jobBlock(j,progressDraft())||!stage||tier<0||wardrobe.k.jobs.includes(i)||!allowedJob(j,stage)||
       stage<=2&&(tier===1&&fame<4||tier===2&&fame<8)||tier===5&&(stage<3||lv()<35))return '';
    return '<option value="'+i+'">'+j.tier+' · '+txt(j.name)+'</option>'
   }).join('');
@@ -202,6 +206,7 @@ function examChoices(){
 function examRules(){
  invalidateExam();
  const id=el('testJob').value,tier=id===''?-1:catalog.jobs[+id].certificate;
+ el('examIcon').innerHTML=id===''?'':jobIcon(catalog.jobs[+id]);
  el('itemRow').hidden=tier<5;el('eligible7').checked=el('special7').checked=false;el('chance7').value=0;
  el('review7').disabled=tier<0;
  el('examRules').textContent=tier<0?'前两部中阶要求名声 4，高阶要求名声 8。请以游戏界面为准。':
@@ -216,7 +221,7 @@ async function reviewExam(){
  invalidateExam();
  const id=++activeId;
  try{
-  const p=testInput(),{exam:e,preview}=await rpc('outfits',p);
+  const p=testInput(),{exam:e,preview}=await rpc('outfits',{...p,kit:atlasKit(p.kit)});
   if(id!==activeId||JSON.stringify(p)!==JSON.stringify(testInput()))return;
   wardrobe.exam=p;wardrobe.examInvRev=sharedInventoryRev(s);
   const score=n=>n==null?'无达标方案':n+' 分';
@@ -236,7 +241,8 @@ async function finishExam(passed){
  const id=++activeId;
  el('receipt').inert=true;
  try{
-  const {exam:e}=await rpc('outfits',{...p,exam:{...p.exam,passed}});
+  const {exam:e}=await rpc('outfits',{...p,kit:atlasKit(p.kit),exam:{...p.exam,passed}});
+  delete e.kit.quests;delete e.kit.excluded;
   if(id!==activeId||p!==wardrobe.exam||s!==wardrobe.profile)return;
   const base=kitState(p);
   const before={...remember(true),kit:p.kit,weights:p.weights,limits:p.limits,tickets:p.tickets,skips:0,txId:null,sharedSpend:null};
@@ -245,9 +251,63 @@ async function finishExam(passed){
   const jobName=catalog.jobs[e.job].name;
   const spend=e.tier<=4?{kind:'qual_exam',tier:e.tier,count:1,note:'报考 '+jobName+(passed?'（通过）':'（未通过）')}:null;
   if(await commitProfileStep({nextProfile:next,reason:'确认职业考试前',spend,advancePage:false,checkpointReason:'职业考试 · '+jobName+(passed?'通过':'未通过')})){
+   const bonus=passed&&e.limits?.stats?e.limits.stats.reduce((v,x,i)=>v+x-p.limits.stats[i],0):0;
+   const reason=(passed?'考试通过，面板补正 +'+bonus:'考试未通过')+(mismatch?'，结果与预测不符，请核对种子':'');
+   if(await resumeTimeline(reason))return;
    go(7);rigMode(false);
    toast(mismatch?'结果与预测不一致，请核对种子':passed?'已取得资格，已重新比较':'未通过，已更新种子和库存')
   }
  }catch(e){toast(e.message)}
  finally{if(el('receipt'))el('receipt').inert=false}
+}
+
+const protagonistRoutes=['未确认主角','凯伊篇','迪托利希篇','赛奥朵拉篇','蕾达篇'];
+function localUnlockBlocked(j,k){
+ return j.gate&&(!k.route||!(j.gate.routes&(1<<(k.route-1)))||k.fame<j.gate.taskFame)
+}
+function jobBlock(j,k,unit=s.unit,log=atlasLog(s)){
+ const tier=j.certificate,u=catalog.units[unit],i=catalog.jobs.indexOf(j);
+ if(j.femaleOnly&&!u.female||j.mountType&&u.footOnly)return '角色不符';
+ if(!k.stage)return '请先设置篇章';
+ if([3,4].includes(tier)&&k.stage<4)return '救世篇第 2 区间起';
+ if(tier===6&&k.stage<5)return '救世篇第 4 区间起';
+ if(tier===5&&k.stage<=2)return k.route!==4?'前两部仅蕾达篇':u.portrait!=='U006'?'前两部仅蕾达本人':'完成第 9 章任务后登记已取得资格';
+ if(k.stage<=2){
+  if(tier===1&&k.fame<4)return '需名声 4';
+  if(tier===2&&k.fame<8)return '需名声 8';
+  if(localUnlockBlocked(j,k)&&!k.inherited?.includes(i)&&!questUnlocked(j,k,log))
+   return k.route&&(j.gate.routes&(1<<(k.route-1)))?'本线任务需名声 '+j.gate.taskFame:'其他主角任务未确认';
+ }
+ if(tier===5&&lv()<35)return '舞者转让需核对 Lv.35';
+ if(tier<0)return '初始身份';
+ return ''
+}
+function progressDraft(){
+ return {...wardrobe.k,stage:+el('stage').value,route:+el('protagonist').value,fame:Number(el('fame').value)||0}
+}
+function updateProgress(){
+ const k=progressDraft(),parts=[],locked=[];
+ catalog.jobs.forEach((j,i)=>{
+  if(k.jobs.includes(i)||j.certificate<0)return;
+  const block=jobBlock(j,k);
+  const task=questUnlocked(j,k,atlasLog(s))?'图鉴任务已完成 · '+j.gate.task:j.gate?.task||(j.certificate===6?'核对唯一物品和 100% 合格率':'');
+  const name=txt(j.name);
+  const transferable=k.stage>0&&k.stage<=2&&j.certificate===2&&localUnlockBlocked(j,k)&&!questUnlocked(j,k,atlasLog(s));
+  const inherited=transferable?'<label class="check7"><input type="checkbox" data-inherited="'+i+'" '+(k.inherited?.includes(i)?'checked':'')+' onchange="setAccess(this,\'inherited\','+i+')">已从其他主角继承解锁</label>':'';
+  if(block&&!transferable){locked.push(name+' · '+block+(task?' · '+txt(task):''));return}
+  parts.push('<div class="accessItem"><label class="check7"><input type="checkbox" data-confirmed="'+i+'" '+(block?'disabled':k.confirmed?.includes(i)?'checked':'')+' onchange="setAccess(this,\'confirmed\','+i+')">'+jobIcon(j)+name+' · '+txt(j.tier)+'</label>'+
+   (task?'<small>'+txt(task)+'</small>':'')+inherited+(block?'<small>'+block+'</small>':'')+'</div>')
+ });
+ el('accessJobs').innerHTML=parts.join('')||'<p class="hint">当前无可追加职业，请核对篇章与名声。</p>';
+ el('accessLocked').innerHTML=locked.map(t=>'<small>'+t+'</small>').join('');
+ el('accessCount').textContent='已核实可报考 · '+el('accessJobs').querySelectorAll('[data-confirmed]:checked').length;
+}
+function setAccess(box,key,i){
+ const k=wardrobe.k;
+ k[key]=[...(k[key]||[]).filter(j=>j!==i),...(box.checked?[i]:[])];
+ if(key==='inherited'&&!box.checked)k.confirmed=(k.confirmed||[]).filter(j=>j!==i);
+ updateProgress();examChoices();clearRanks()
+}
+function resetAccess(){
+ wardrobe.k.confirmed=[];wardrobe.k.inherited=[];updateProgress();drawJobs();examChoices();clearRanks()
 }

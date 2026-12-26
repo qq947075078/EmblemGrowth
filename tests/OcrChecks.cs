@@ -52,6 +52,9 @@ static class OcrChecks
 
     public static void Run(Action<bool,string> check,int[] rates)
     {
+        check(ScreenshotRecognizer.RecognizeGainCell(null).Gain==-1,"ocr missing crop is unknown");
+        check(ScreenshotRecognizer.RecognizeGainCell(new(int.MaxValue,3,[1],0)).Gain==-1,"ocr invalid dimensions");
+        check(ScreenshotRecognizer.RecognizeGainCell(new(12,8,new int[96],.5)).Gain==-1,"ocr inconsistent highlight is unknown");
         var rng=new Random(20261224);
         int statTotal=0,statCorrect=0,rowTotal=0,rowCorrect=0,cleanRowCorrect=0;
         int corruptTotal=0,falseAccepted=0;
@@ -122,6 +125,22 @@ static class OcrChecks
         Console.WriteLine($"P11 SYNTHETIC OCR (not real NS2): stat_acc={statAcc:F1}% ({statCorrect}/{statTotal}), clean_rows={cleanRowCorrect}/15, total_rows={rowAcc:F1}% ({rowCorrect}/{rowTotal}), far={far:F1}% ({falseAccepted}/{corruptTotal}), avg={avgMs:F2}ms/img");
         check(cleanRowCorrect==15,"ocr synthetic clean full-row 100%");
         check(statAcc>=95.0,"ocr synthetic per-stat accuracy");
+        var holdout=new Random(30917);
+        int wrong=0,rejected=0,full=0;
+        for(int row=0;row<300;row++){
+            bool ok=true;
+            for(int i=0;i<9;i++){
+                int expected=holdout.Next(3);
+                var (actual,_)=ScreenshotRecognizer.RecognizeGainCell(RenderCell(expected,true,false,holdout),70);
+                if(actual==expected)continue;
+                ok=false;
+                if(actual<0)rejected++;else wrong++;
+            }
+            if(ok)full++;
+        }
+        Console.WriteLine($"P30 noisy synthetic rows {full}/300, wrong {wrong}, rejected {rejected} of 2700");
+        check(wrong==0&&full>=260,"ocr noisy holdout rejects uncertain digits");
+        check(rowCorrect==30,"ocr edge specks");
         check(rowAcc>=75.0,"ocr synthetic mixed full-row accuracy");
         check(far==0.0,"ocr synthetic zero false-acceptance on occluded/corrupt cells");
     }

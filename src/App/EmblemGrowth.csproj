@@ -13,8 +13,8 @@
     <OutputType>Exe</OutputType>
     <ApplicationTitle>纹章助手</ApplicationTitle>
     <ApplicationId>studio.emblem.growth</ApplicationId>
-    <ApplicationDisplayVersion>1.2.9</ApplicationDisplayVersion>
-    <ApplicationVersion>27</ApplicationVersion>
+    <ApplicationDisplayVersion>1.20.0</ApplicationDisplayVersion>
+    <ApplicationVersion>49</ApplicationVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <AndroidUseSharedRuntime>false</AndroidUseSharedRuntime>
@@ -31,6 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj"/>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.0"/>
+    <AndroidAsset Include="ClassIcons/*.webp" LogicalName="classicons/%(Filename)%(Extension)"/>
     <AndroidAsset Include="Portraits/*.png" LogicalName="portraits/%(Filename)%(Extension)"/>
     <EmbeddedResource Include="*.js" LogicalName="%(Filename)%(Extension)"/>
     <EmbeddedResource Include="dashboard.css" LogicalName="dashboard.css"/>

@@ -3,6 +3,23 @@ using FEFWRNGSolver.Domain;
 using System.Diagnostics;
 using static EmblemGrowth.Engine;
 
+if(args.Contains("--p30")){P30Audit.Run();return;}
+if(args.Contains("--p19")){
+    try{FreeAudit.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}
+    return;
+}
+if(args.Contains("--p26")){
+    try{P26Audit.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}
+    return;
+}
+if(args.Contains("--p27")){
+    try{P27Audit.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}
+    return;
+}
+if(args.Contains("--p29")){
+    try{P29Audit.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}
+    return;
+}
 if(args.Contains("--bridge")){ BrowserBridge.Run();return; }
 if(args.Contains("--bench")){
     var r=new int[]{60,45,30,65,70,40,30,55,65};

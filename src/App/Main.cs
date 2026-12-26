@@ -45,7 +45,9 @@ public class Dashboard:ContentPage
     readonly SQLiteDatabase db;
     readonly ArchiveStore archives;
     CancellationTokenSource? active;
-    public void Pause()=>active?.Cancel();
+    readonly HashSet<CancellationTokenSource> planning=new();
+    void CancelPlans(){foreach(var job in planning.ToArray())job.Cancel();}
+    public void Pause(){active?.Cancel();CancelPlans();}
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
     static string Read(string file)
     {
@@ -70,7 +72,7 @@ public class Dashboard:ContentPage
                 v.Settings.AllowContentAccess=false;
                 v.Settings.BlockNetworkLoads=true;
                 var html=Read("app.html").Replace("/* dashboard.css */",Read("dashboard.css"));
-                foreach(var module in new[]{"limits.js","job-picker.js","bridge.js","archive.js","teams.js","roster.js","guide.js","profiles.js","planner.js","goals.js","outfits.js","training.js","manual.js","ocr.js","allocate.js","observe.js","dashboard.js"})
+                foreach(var module in new[]{"limits.js","job-picker.js","bridge.js","archive.js","teams.js","roster.js","guide.js","profiles.js","planner.js","goals.js","outfits.js","atlas.js","timeline.js","training.js","manual.js","ocr.js","allocate.js","observe.js","workshop.js","dashboard.js"})
                     html=html.Replace($"<script src=\"{module}\"></script>","<script>"+Read(module)+"</script>");
                 browser.Source=new HtmlWebViewSource{BaseUrl="file:///android_asset/",Html=html};
             }
@@ -114,10 +116,11 @@ public class Dashboard:ContentPage
             switch(op)
             {
                 case "boot":
-                    result=new{catalog=WorkshopApi.Catalog(Read("LICENSE")),archive=archives.Read(),settings=new{
+                    result=new{catalog=WorkshopApi.Catalog(Read("LICENSE")),archive=await Task.Run(archives.Read),settings=new{
                         theme=Preferences.Default.Get("theme","system"),
                         awake=Preferences.Default.Get("awake",false),
                         haptic=Preferences.Default.Get("haptic",false),
+                        vectorAvatar=Preferences.Default.Get("vectorAvatar",false),
                         cores=Math.Max(1,Environment.ProcessorCount)
                     }};
                     break;
@@ -127,6 +130,8 @@ public class Dashboard:ContentPage
                     Preferences.Default.Set("theme",theme);
                     Preferences.Default.Set("awake",p.GetProperty("awake").GetBoolean());
                     Preferences.Default.Set("haptic",p.GetProperty("haptic").GetBoolean());
+                    if(p.TryGetProperty("vectorAvatar",out var va)&&va.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        Preferences.Default.Set("vectorAvatar",va.GetBoolean());
                     break;
                 case "screen":
                     if(browser.Handler?.PlatformView is Android.Webkit.WebView screen)
@@ -137,15 +142,27 @@ public class Dashboard:ContentPage
                         result=view.PerformHapticFeedback(Android.Views.FeedbackConstants.VirtualKey);
                     break;
                 case "save":
-                    archives.Write(p.GetProperty("archive").GetRawText(),p.GetProperty("reason").GetString()??"进度更新");
+                    await Task.Run(()=>archives.Write(p.GetProperty("archive").GetRawText(),p.GetProperty("reason").GetString()??"进度更新"));
                     break;
-                case "history":result=archives.List();break;
-                case "snapshot":result=archives.Get(p.GetProperty("snapshot").GetInt64());break;
+                case "history":result=await Task.Run(archives.List);break;
+                case "snapshot":result=await Task.Run(()=>archives.Get(p.GetProperty("snapshot").GetInt64()));break;
                 case "export":result=await ArchiveFiles.Export(p.GetProperty("archive").GetRawText());break;
                 case "import":result=await ArchiveFiles.Import();break;
                 case "pickImages":result=await ArchiveFiles.PickImages();break;
+                case "manual":
+                    result=await Task.Run(()=>WorkshopApi.Manual(p));
+                    break;
+                case "outfits":
+                    result=await Task.Run(()=>WorkshopApi.Outfits(p));
+                    break;
+                case "goals":
+                    result=await Task.Run(()=>WorkshopApi.Goals(p));
+                    break;
+                case "syncProgress":
+                    result=await Task.Run(()=>WorkshopApi.SyncProgress(p));
+                    break;
                 case "ocrBatch":result=await Task.Run(()=>WorkshopApi.OcrBatch(p));break;
-                case "teamOptimize":result=await Task.Run(()=>WorkshopApi.TeamOptimize(p));break;
+                case "ocrStatus":result=await Task.Run(()=>WorkshopApi.OcrStatus(p));break;
                 case "suggest":result=ObservationGuide.Suggest(p);break;
                 case "diagnose":
                     if(active!=null)throw new InvalidOperationException("已有计算正在运行");
@@ -169,7 +186,7 @@ public class Dashboard:ContentPage
                     var cached=LoadCursor(WorkshopApi.Input(p).Key);
                     result=Observations.Valid(cached)?cached:null;
                     break;
-                case "cancel":active?.Cancel();break;
+                case "cancel":active?.Cancel();CancelPlans();break;
                 case "search":
                     if(active!=null)throw new InvalidOperationException("已有搜索正在运行");
                     var query=WorkshopApi.Input(p);
@@ -189,21 +206,23 @@ public class Dashboard:ContentPage
                         }finally{active=null;}
                     }
                     break;
+                case "teamOptimize":
                 case "training":
-                    result=await Task.Run(()=>WorkshopApi.Training(p));
-                    break;
-                case "manual":
-                    result=await Task.Run(()=>WorkshopApi.Manual(p));
-                    break;
-                case "outfits":
-                    result=await Task.Run(()=>WorkshopApi.Outfits(p));
-                    break;
-                case "goals":
-                    result=await Task.Run(()=>WorkshopApi.Goals(p));
-                    break;
+                case "timeline":
                 case "align":
                 case "plan":
-                    result=await Task.Run(()=>WorkshopApi.Routes(p));
+                    using(var planJob=new CancellationTokenSource()){
+                    planning.Add(planJob);
+                    var planToken=planJob.Token;
+                    try{
+                    result=op switch {
+                        "teamOptimize"=>await Task.Run(()=>WorkshopApi.TeamOptimize(p,planToken),planToken),
+                        "training"=>await Task.Run(()=>WorkshopApi.Training(p,planToken),planToken),
+                        "timeline"=>await Task.Run(()=>WorkshopApi.Timeline(p,planToken),planToken),
+                        _=>await Task.Run(()=>WorkshopApi.Routes(p,planToken),planToken)
+                    };
+                    }finally{planning.Remove(planJob);}
+                    }
                     break;
                 default:throw new InvalidOperationException("不支持的操作");
             }

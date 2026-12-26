@@ -81,7 +81,7 @@ function matchDigit8x12(rows,templates){
  return {ch:bestCh,score:best,conf}
 }
 
-function sampleSegment8x12(grid,h,sx0,sx1){
+function sampleSegment8x12(grid,h,sx0,sx1,dx=0,dy=0){
  let sy0=h,sy1=-1;
  for(let y=0;y<h;y++)for(let x=sx0;x<=sx1;x++)if(grid[y][x]){if(y<sy0)sy0=y;if(y>sy1)sy1=y}
  if(sy1<sy0)return null;
@@ -89,9 +89,9 @@ function sampleSegment8x12(grid,h,sx0,sx1){
  const rows=[];
  for(let ry=0;ry<12;ry++){
   let line='';
-  const py=sy0+Math.min(gh-1,Math.floor((ry+0.5)*gh/12));
+  const py=sy0+Math.min(gh-1,Math.floor((ry+0.5+dy)*gh/12));
   for(let rx=0;rx<8;rx++){
-   const px=sx0+Math.min(gw-1,Math.floor((rx+0.5)*gw/8));
+   const px=sx0+Math.min(gw-1,Math.floor((rx+0.5+dx)*gw/8));
    line+=grid[py][px]?'#':'.'
   }
   rows.push(line)
@@ -99,7 +99,7 @@ function sampleSegment8x12(grid,h,sx0,sx1){
  return {gw,gh,rows}
 }
 
-function recognizeNs2Level(ctx,w,h,box){
+function recognizeNs2Level(ctx,w,h,box,exposure=1){
  const x0=Math.floor(box[0]*w),y0=Math.floor(box[1]*h);
  const bw=Math.max(8,Math.floor(box[2]*w)),bh=Math.max(8,Math.floor(box[3]*h));
  const d=ctx.getImageData(x0,y0,bw,bh).data;
@@ -109,7 +109,7 @@ function recognizeNs2Level(ctx,w,h,box){
   const shift=Math.round(0.22*(y-bh/2));
   for(let x=0;x<bw;x++){
    const k=(y*bw+x)*4;
-   const r=d[k],g=d[k+1],b=d[k+2];
+   const r=d[k]*exposure,g=d[k+1]*exposure,b=d[k+2]*exposure;
    if(r>218&&g>202&&b>132){
     const nx=x+shift;
     if(nx>=0&&nx<bw){grid[y][nx]=1;col[nx]++}
@@ -139,7 +139,29 @@ function recognizeNs2Level(ctx,w,h,box){
  return {levelBefore:lvAfter-1,levelConfidence:minConf}
 }
 
-function recognizeNs2Panel(ctx,w,h,panelBoxes){
+function recognizeNs2Panel(ctx,w,h,panelBoxes,exposure=1){
+ const result=readPanelDigits(ctx,w,h,panelBoxes,exposure);
+ // JPEG and canvas resampling can split narrow strokes. Retry weak cells only.
+ for(let i=0;i<panelBoxes.length;i++){
+  if(result.panelConfidences[i]>=70)continue;
+  const votes=new Map();
+  for(const factor of [.96,.98,1.02,1.04,1.07,1.10]){
+   const sample=readPanelDigits(ctx,w,h,[panelBoxes[i]],exposure*factor);
+   const v=sample.panel[0],conf=sample.panelConfidences[0];
+   if(v<0||conf<55)continue;
+   const list=votes.get(v)||[];
+   list.push(conf);votes.set(v,list)
+  }
+  const winners=[...votes].filter(([,list])=>list.length>=3);
+  if(winners.length!==1)continue;
+  const [v,list]=winners[0];
+  if(list.length<4&&list.filter(c=>c>=70).length<3)continue;
+  result.panel[i]=v;
+  result.panelConfidences[i]=Math.min(result.panelConfidences[i],...list)
+ }
+ return result
+}
+function readPanelDigits(ctx,w,h,panelBoxes,exposure){
  const panel=[],confs=[];
  for(const [rx,ry,rw,rh] of panelBoxes){
   const x0=Math.floor(rx*w),y0=Math.floor(ry*h);
@@ -149,7 +171,7 @@ function recognizeNs2Panel(ctx,w,h,panelBoxes){
   const col=new Int32Array(bw);
   for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
    const k=(y*bw+x)*4;
-   const r=d[k],g=d[k+1],b=d[k+2];
+   const r=d[k]*exposure,g=d[k+1]*exposure,b=d[k+2]*exposure;
    const isWhite=r>175&&g>175&&b>165;
    const isGold=r>175&&g>150&&b<145&&r-b>55;
    if(isWhite||isGold){grid[y][x]=1;col[x]++}
@@ -166,7 +188,13 @@ function recognizeNs2Panel(ctx,w,h,panelBoxes){
   for(const [sx0,sx1] of segs){
    const g=sampleSegment8x12(grid,bh,sx0,sx1);
    if(!g||g.gh<bh*0.35){ok=false;break}
-   const m=matchDigit8x12(g.rows,ns2PanelTemplates);
+   let m=matchDigit8x12(g.rows,ns2PanelTemplates);
+   if(m.conf<80){
+    const candidates=[m,...[[.24,0],[-.24,0],[0,.24],[0,-.24]].map(([dx,dy])=>
+     matchDigit8x12(sampleSegment8x12(grid,bh,sx0,sx1,dx,dy).rows,ns2PanelTemplates))];
+    const best=candidates.reduce((a,b)=>a.conf>b.conf?a:b);
+    if(candidates.filter(c=>c.ch===best.ch).length>=3)m=best
+   }
    if(m.score<0.45){ok=false;break}
    text+=m.ch;
    if(m.conf<minConf)minConf=m.conf
@@ -230,13 +258,53 @@ function decodeImage(dataUrl){
  })
 }
 
+// Accept paired black margins only if the remaining viewport matches the NS2 layout.
+function ns2Viewport(ctx,w,h){
+ function margin(vertical,reverse){
+  const length=vertical?h:w,limit=Math.floor(length*.2);
+  if(limit<2)return 0;
+  const start=reverse?length-limit:0;
+  const strips=[.09,.17,.23,.34,.4,.5,.6,.66,.77,.83,.91].map(t=>vertical?
+   ctx.getImageData(Math.floor(w*t),start,1,limit).data:
+   ctx.getImageData(start,Math.floor(h*t),limit,1).data);
+  for(let n=0;n<limit;n++){
+   const i=(reverse?limit-1-n:n)*4;
+   if(strips.filter(p=>Math.max(p[i],p[i+1],p[i+2])>16).length>=2)return n
+  }
+  return 0
+ }
+ const x=margin(false,false),y=margin(true,false),r=margin(false,true),b=margin(true,true);
+ const dx=x>=3&&Math.abs(x-r)<=2?Math.round((x+r)/2):0;
+ const dy=y>=3&&Math.abs(y-b)<=2?Math.round((y+b)/2):0;
+ return Math.abs((w-2*dx)/(h-2*dy)-16/9)<.012?[dx,dy,w-2*dx,h-2*dy]:[0,0,w,h]
+}
+function ns2Exposure(ctx,w,h,box){
+ const p=ctx.getImageData(Math.floor(w*box[0]),Math.floor(h*box[1]),Math.max(1,Math.floor(w*box[2])),Math.max(1,Math.floor(h*box[3]))).data;
+ const hist=new Uint32Array(256);
+ for(let i=0;i<p.length;i+=4)hist[Math.max(p[i],p[i+1],p[i+2])]++;
+ let count=0;
+ for(let peak=255;peak>=145;peak--){
+  count+=hist[peak];
+  if(count>=p.length/400)return peak<240?Math.min(1.65,255/peak):1
+ }
+ return 1
+}
+
 // Extract monochrome foreground masks, level number, right-panel stats, and local crop previews.
 function extractFrameFeatures(img,name,presetIdx,metaHint={}){
  const preset=ocrPresets[presetIdx]||ocrPresets[0];
- const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+ const sourceW=img.naturalWidth||img.width,sourceH=img.naturalHeight||img.height;
+ const ns2=preset.mode==='ns2-gold';
+ let w=sourceW,h=sourceH;
  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
  const ctx=cv.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(img,0,0,w,h);
+ const viewport=ns2?ns2Viewport(ctx,w,h):[0,0,w,h];
+ if(viewport[0]||viewport[1]){
+  w=cv.width=viewport[2];h=cv.height=viewport[3];
+  ctx.drawImage(img,...viewport,0,0,w,h)
+ }
+ const exposure=ns2?ns2Exposure(ctx,w,h,preset.levelBox):1;
  const cells=[],crops=[];
  const cellW=36,cellH=24;
  const sub=document.createElement('canvas');sub.width=cellW;sub.height=cellH;
@@ -250,38 +318,41 @@ function extractFrameFeatures(img,name,presetIdx,metaHint={}){
   sctx.drawImage(cv,bx,by,bw,bh,0,0,cellW,cellH);
   const px=sctx.getImageData(0,0,cellW,cellH).data;
   const mask=[];
-  let bright=0;
-  const ns2=preset.mode==='ns2-gold';
+  let bright=0,light=0,dark=0;
   for(let i=0;i<cellW*cellH;i++){
-   const r=px[i*4],g=px[i*4+1],b=px[i*4+2];
+   const r=px[i*4]*exposure,g=px[i*4+1]*exposure,b=px[i*4+2]*exposure;
    const lum=0.299*r+0.587*g+0.114*b;
    const hi=ns2?(r>175&&g>150&&b<145&&r-b>55):(lum>170||(g>150&&g-r>35)||(r>190&&g>165&&b<130));
+   if(lum<10)dark++;
+   if(lum>240)light++;
    mask.push(hi?1:0);
    if(hi)bright++
   }
-  cells.push({width:cellW,height:cellH,mask,highlightRatio:bright/(cellW*cellH),box:[bx,by,bx+bw,by+bh]});
+  // A covered box carries no evidence for a zero gain.
+  if(ns2&&Math.max(light,dark)>cellW*cellH*.95)cells.push(null);
+  else cells.push({width:cellW,height:cellH,mask,highlightRatio:bright/(cellW*cellH),box:[bx,by,bx+bw,by+bh].map((v,i)=>Math.round(viewport[i%2]+v*viewport[2+i%2]/(i%2?h:w)))});
   cctx.clearRect(0,0,72,40);
   cctx.drawImage(cv,bx,by,cw,bh,0,0,72,40);
   crops.push(cropCv.toDataURL('image/png'))
  }
  let levelBefore=metaHint.levelBefore??null,levelConfidence=metaHint.levelConfidence??0;
  if(levelBefore==null&&preset.levelBox){
-  const lvRes=recognizeNs2Level(ctx,w,h,preset.levelBox);
+  const lvRes=recognizeNs2Level(ctx,w,h,preset.levelBox,exposure);
   if(lvRes.levelBefore!=null){levelBefore=lvRes.levelBefore;levelConfidence=lvRes.levelConfidence}
  }
- const lvMatch=String(name).match(/lv[._-]?(\d{1,2})/i);
- if(levelBefore==null&&lvMatch){levelBefore=+lvMatch[1];levelConfidence=85}
+ const lvMatch=String(name).match(/lv[._-]?([0-9]{1,2})(?!\d)/i);
+ if(levelBefore==null&&lvMatch&&+lvMatch[1]>=1&&+lvMatch[1]<=98){levelBefore=+lvMatch[1];levelConfidence=85}
  let unitHint=metaHint.unitHint??null,unitConfidence=metaHint.unitConfidence??0;
  const uMatch=String(name).match(/(U\d{3})/i);
  if(unitHint==null&&uMatch){unitHint=uMatch[1].toUpperCase();unitConfidence=90}
  let panel=metaHint.panel||null,panelConfidences=metaHint.panelConfidences||null;
  if(!panel&&preset.panelBoxes){
-  const pRes=recognizeNs2Panel(ctx,w,h,preset.panelBoxes);
+  const pRes=recognizeNs2Panel(ctx,w,h,preset.panelBoxes,exposure);
   if(pRes.panel.some(v=>v>=0)){panel=pRes.panel;panelConfidences=pRes.panelConfidences}
  }
  return {
   raw:{
-   id:uid('ocr'),fileName:name,imageWidth:w,imageHeight:h,
+   id:uid('ocr'),fileName:name,imageWidth:sourceW,imageHeight:sourceH,
    unitHint,unitConfidence,levelBefore,levelConfidence,
    gainCells:cells,panel,panelConfidences
   },
@@ -317,36 +388,12 @@ async function processOcrImages(images,presetIdx=0){
  const frameMap=Object.fromEntries(report.frames.map(f=>[f.id,f]));
  const edits=report.frames.map(f=>({
   id:f.id,
-  selected:f.selectedByDefault,
+  selected:f.selectedByDefault&&f.gains.some(v=>v>=0),
   levelBefore:f.levelBefore,
   gains:f.gains.slice(),
   panel:f.panel?f.panel.slice():null
  }));
- // Panel-continuity fallback: if any screenshot's LEVEL UP number was occluded/unrecognized,
- // infer its exact level from adjacent screenshots whose 9-stat panel satisfies panelB - gainsB == panelA (>=8/9 stats).
- function panelMatchesPre(panelA,panelB,gainsB){
-  if(!panelA||!panelB||panelA.some(v=>v<0)||panelB.some(v=>v<0)||gainsB.some(v=>v<0))return false;
-  let exact=0,near=0;
-  for(let i=0;i<9;i++){
-   const diff=Math.abs((panelB[i]-gainsB[i])-panelA[i]);
-   if(diff===0)exact++;
-   else if(diff<=2)near++;
-   else return false
-  }
-  return exact>=8&&(exact+near)===9
- }
- let inferred=true;
- for(let pass=0;pass<edits.length&&inferred;pass++){
-  inferred=false;
-  for(const e of edits){
-   if(e.levelBefore!=null)continue;
-   for(const o of edits){
-    if(o===e||o.levelBefore==null)continue;
-    if(panelMatchesPre(e.panel,o.panel,o.gains)){e.levelBefore=o.levelBefore-1;inferred=true;break}
-    if(panelMatchesPre(o.panel,e.panel,e.gains)){e.levelBefore=o.levelBefore+1;inferred=true;break}
-   }
-  }
- }
+ inferOcrLevels(edits,frameMap);
  edits.sort((a,b)=>{
   const la=a.levelBefore!=null?0:1,lb=b.levelBefore!=null?0:1;
   if(la!==lb)return la-lb;
@@ -366,6 +413,30 @@ async function processOcrImages(images,presetIdx=0){
  renderOcrPreview()
 }
 
+// Resolve only unique, in-range chains. Never use excluded, conflicting or partial panels.
+function inferOcrLevels(edits,frames){
+ const usable=edits.filter(e=>e.selected&&!frames[e.id].mixedUnit&&!frames[e.id].duplicate&&
+  e.panel?.length===9&&e.panel.every(v=>v>=0)&&!frames[e.id].panelConfidences?.some(c=>c<70));
+ const follows=(a,b)=>b.gains.every((g,i)=>g>=0&&b.panel[i]-g===a.panel[i]);
+ for(let pass=0;pass<usable.length;pass++){
+  const updates=new Map(),used=new Set(usable.map(e=>e.levelBefore));
+  for(const e of usable){
+   if(e.levelBefore!=null)continue;
+   const levels=new Set();
+   for(const o of usable){
+    if(o.levelBefore==null)continue;
+    if(follows(e,o))levels.add(o.levelBefore-1);
+    if(follows(o,e))levels.add(o.levelBefore+1)
+   }
+   const [lv]=levels;
+   if(levels.size===1&&lv>=1&&lv<=98&&!used.has(lv))updates.set(lv,updates.has(lv)?null:e)
+  }
+  let changed=false;
+  for(const [lv,e] of updates)if(e){e.levelBefore=lv;e.inferred=true;changed=true}
+  if(!changed)break
+ }
+}
+
 function toggleOcrSelect(idx,checked){
  if(!ocrBatchState)return;
  ocrBatchState.edits[idx].selected=!!checked;
@@ -373,13 +444,15 @@ function toggleOcrSelect(idx,checked){
 }
 function cycleOcrGain(frameIdx,statIdx){
  if(!ocrBatchState)return;
- const g=ocrBatchState.edits[frameIdx].gains;
+ const edit=ocrBatchState.edits[frameIdx],g=edit.gains;
+ (edit.changed??={})[statIdx]=true;
  g[statIdx]=g[statIdx]===2?-1:g[statIdx]+1;
  renderOcrPreview()
 }
 function setOcrLevelBefore(idx,val){
  if(!ocrBatchState)return;
  const n=parseInt(val,10);
+ ocrBatchState.edits[idx].manualLevel=true;
  ocrBatchState.edits[idx].levelBefore=Number.isInteger(n)&&n>=1&&n<=98?n:null;
  renderOcrPreview()
 }
@@ -407,7 +480,8 @@ function deriveOcrBaseStats(){
  if(!ocrBatchState)return null;
  const first=ocrBatchState.edits.find(e=>e.selected);
  if(!first||!first.panel||first.panel.length!==9||first.panel.some(v=>v<0))return null;
- if(first.gains.some(v=>v<0))return null;
+ if(ocrBatchState.frameMap?.[first.id]?.panelConfidences?.some(c=>c<70))return null;
+ if(first.gains.some((v,i)=>v<0||v>first.panel[i]))return null;
  const base=first.panel.map((v,i)=>Math.max(0,v-first.gains[i]));
  return base.every(v=>v>=0&&v<=999)?base:null
 }
@@ -430,7 +504,9 @@ function renderOcrPreview(){
   }
  }
  const warnHtml=orderWarnings.length?'<div class="note">'+orderWarnings.map(txt).join('<br>')+'</div>':'';
- const toolbar='<div class="line" style="margin-bottom:8px;flex-wrap:wrap;gap:6px"><small>共 '+edits.length+' 张 · 已按等级升序排列</small><button type="button" class="text" id="ocrSortBtn" onclick="sortOcrByLevel()">按等级重排</button></div>';
+ const toolbar='<div class="line" style="margin-bottom:8px;flex-wrap:wrap;gap:6px"><small>共 '+edits.length+' 张 · 请按实机顺序核对</small><button type="button" class="text" id="ocrSortBtn" onclick="sortOcrByLevel()">按等级重排</button></div>';
+ const issuesList=[];
+ let previousLevel=null;
  const cards=edits.map((ed,idx)=>{
   const f=frameMap[ed.id];
   const crops=cropMap[ed.id]||[];
@@ -438,6 +514,8 @@ function renderOcrPreview(){
   const lvText=ed.levelBefore!=null?'Lv.'+ed.levelBefore+' → '+(ed.levelBefore+1):'未识别等级';
   const panelLine=ed.panel&&ed.panel.every(v=>v>=0)?'<small style="margin-top:3px">识别面板：'+names.map((n,i)=>n+' '+ed.panel[i]).join(' · ')+'</small>':'';
   const cardWarns=[...f.warnings];
+  if(ed.gains.every(v=>v<0))cardWarns.push('未识别到涨点区域，请核对截图或切换布局');
+  if(ed.panel&&(ed.panel.includes(-1)||f.panelConfidences?.some(c=>c<70)))cardWarns.push('面板数字不完整或置信度低，已停用此图的起始属性反推');
   if(idx>0&&ed.levelBefore!=null&&edits[idx-1].levelBefore===ed.levelBefore-1&&ed.panel&&edits[idx-1].panel&&ed.panel.every(v=>v>=0)&&edits[idx-1].panel.every(v=>v>=0)){
    const prevP=edits[idx-1].panel;
    for(let i=0;i<9;i++){
@@ -447,7 +525,17 @@ function renderOcrPreview(){
     }
    }
   }
-  return '<div class="ocrCard"><div class="line"><label class="check7" style="margin:0"><input type="checkbox" data-ocr-sel="'+idx+'" '+(ed.selected?'checked':'')+' onchange="toggleOcrSelect('+idx+',this.checked)"><b>#'+(idx+1)+' · '+lvText+'</b></label><div style="display:flex;align-items:center;gap:4px">'+tags+
+  const problems=[];
+  if(f.duplicate)problems.push('重复');
+  if(f.mixedUnit)problems.push('疑似混人');
+  if(ed.levelBefore==null)problems.push('缺等级');
+  if(ed.selected&&previousLevel!=null&&ed.levelBefore!=null&&ed.levelBefore!==previousLevel+1)problems.push('等级不连续');
+  if(ed.selected)previousLevel=ed.levelBefore;
+  if(ed.gains.includes(-1))problems.push('需核对涨点');
+  if(!problems.length&&cardWarns.length)problems.push('核对面板');
+  if(problems.length)issuesList.push('<button class="text" onclick="el(\'ocrRow'+idx+'\').scrollIntoView({block:\'start\'})">#'+(idx+1)+' '+problems.join('、')+' ›</button>');
+  const source=ed.manualLevel?'手动修改':ed.levelBefore==null?'待补录':ed.inferred?'相邻推断':'直接识别';
+  return '<div class="ocrCard" id="ocrRow'+idx+'"><small>等级 · '+source+'</small><div class="line"><label class="check7" style="margin:0"><input type="checkbox" data-ocr-sel="'+idx+'" '+(ed.selected?'checked':'')+' onchange="toggleOcrSelect('+idx+',this.checked)"><b>#'+(idx+1)+' · '+lvText+'</b></label><div style="display:flex;align-items:center;gap:4px">'+tags+
    '<button type="button" class="text" style="padding:2px 6px" '+(idx===0?'disabled':'')+' onclick="moveOcrRow('+idx+',-1)" aria-label="上移">↑</button>'+
    '<button type="button" class="text" style="padding:2px 6px" '+(idx===edits.length-1?'disabled':'')+' onclick="moveOcrRow('+idx+',1)" aria-label="下移">↓</button></div></div>'+
    '<div class="line" style="margin-top:4px;gap:8px"><small class="grow">'+txt(f.fileName)+(f.unitKey?' · '+f.unitKey:'')+(f.levelConfidence?' · 等级置信 '+f.levelConfidence+'%':'')+'</small>'+
@@ -459,7 +547,7 @@ function renderOcrPreview(){
     const cls=v===1?'on':v===2?'double':v<0?'unknown':'';
     return '<button type="button" class="'+cls+'" data-ocr-cell="'+idx+'-'+i+'" onclick="cycleOcrGain('+idx+','+i+')">'+
      (crops[i]?'<img class="ocrCrop" alt="" src="'+crops[i]+'">':'')+
-     n+'<small>'+c+'%</small><strong>'+(v<0?'?':v?'+'+v:'–')+'</strong></button>'
+     n+'<small>'+(ed.changed?.[i]?'手改':c+'%')+'</small><strong>'+(v<0?'?':v?'+'+v:'–')+'</strong></button>'
    }).join('')+'</div></div>'
  }).join('');
 
@@ -472,7 +560,7 @@ function renderOcrPreview(){
  }
  const syncBox=syncChecks.length?'<div class="card" style="padding:10px;margin:8px 0;background:var(--wash)">'+syncChecks.join('')+'</div>':'';
  const canDirect=s.seed==null&&!s.done.length;
- box.innerHTML=warnHtml+toolbar+cards+syncBox+
+ box.innerHTML=(issuesList.length?'<div id="ocrIssues" class="note"><b>优先核对 '+issuesList.length+' 张</b><div>'+issuesList.join('')+'</div></div>':'')+warnHtml+toolbar+cards+syncBox+
   '<p class="hint">已勾选 '+selectedCount+' / '+edits.length+' 条记录。点按格子可逐项修正 +1 / +2 / ? / 未涨，右侧 ↑/↓ 可调整顺序。</p>'+
   '<div class="grid two">'+
    (canDirect?'<button class="primary" id="ocrCommitDirect" '+(selectedCount?'':'disabled')+' onclick="commitOcrBatch(false)">确认写入当前档案</button>':'<button class="primary" disabled>当前已定种，请导入试算</button>')+
@@ -494,7 +582,7 @@ async function commitOcrBatch(asTrial){
  const maxAllowed=99-targetBase-(asTrial?0:s.rows.length);
  if(rowsToAdd.length>maxAllowed)return toast('导入条数超出 99 级上限（最多还可录 '+maxAllowed+' 级）');
  closeP9Modal();
- const prevRowCount=s.rows.length;
+ const prior=clone(s);
  const ok=await commitArchive(cand=>{
   const idx=cand.files.findIndex(f=>f.id===profileId);
   if(idx<0)return false;
@@ -522,20 +610,195 @@ async function commitOcrBatch(asTrial){
   }
  },asTrial?'截图导入试算档前':'截图批量录入前',{stay:true});
  if(ok){
-  if(!asTrial)lastOcrUndo={profileId:s.id,prevRowCount,added:rowsToAdd.length};
+  if(!asTrial)lastOcrUndo={profileId:s.id,prior,after:JSON.stringify(s),added:rowsToAdd.length};
   ocrBatchState=null;
   go(0);
   toast(asTrial?'已导入独立试算档（'+rowsToAdd.length+' 条）':'已写入 '+rowsToAdd.length+' 条升级记录')
  }
 }
 
+function canUndoOcr(){
+ return lastOcrUndo&&s.seed==null&&lastOcrUndo.profileId===s.id&&lastOcrUndo.after===JSON.stringify(s)
+}
 async function undoLastOcrBatch(){
- if(!lastOcrUndo||lastOcrUndo.profileId!==s.id||s.seed!=null||s.rows.length<lastOcrUndo.added)return;
- const {prevRowCount,added}=lastOcrUndo;
+ if(!canUndoOcr())return toast('导入后记录已变更，请核对后逐条撤回');
+ const batch=lastOcrUndo;
  const ok=await commitArchive(cand=>{
-  const cur=cand.files[cand.index];
-  cur.rows=cur.rows.slice(0,prevRowCount);
-  cur.solved=null
+  if(!canUndoOcr()||batch!==lastOcrUndo||cand.activeProfileId!==batch.profileId)return false;
+  cand.files[cand.index]=clone(batch.prior)
  },'撤回截图批导前',{go:0});
- if(ok){lastOcrUndo=null;toast('已撤回整批 '+added+' 条截图录入')}
+ if(ok){lastOcrUndo=null;toast('已撤回整批 '+batch.added+' 条截图录入')}
+}
+
+// ---------- P29-01: Offline Character Status Panel OCR (Current 9 Stats + Optional 9 Caps) ----------
+
+const statusOcrPresets=[
+ {name:'NS2 16:9 角色状态页（右侧面板）',mode:'ns2-panel',
+  statBoxes:[
+   [0.730,0.379,0.036,0.030],[0.730,0.422,0.036,0.030],[0.730,0.466,0.036,0.030],[0.730,0.510,0.036,0.030],[0.730,0.554,0.036,0.030],
+   [0.896,0.422,0.036,0.030],[0.896,0.466,0.036,0.030],[0.896,0.510,0.036,0.030],[0.896,0.554,0.036,0.030]
+  ],capBoxes:null},
+ {name:'合成 3×3 状态面板（当前 / 上限）',mode:'bright-grid',
+  statBoxes:[
+   [0.10,0.22,0.12,0.12],[0.40,0.22,0.12,0.12],[0.70,0.22,0.12,0.12],
+   [0.10,0.46,0.12,0.12],[0.40,0.46,0.12,0.12],[0.70,0.46,0.12,0.12],
+   [0.10,0.70,0.12,0.12],[0.40,0.70,0.12,0.12],[0.70,0.70,0.12,0.12]
+  ],
+  capBoxes:[
+   [0.23,0.22,0.12,0.12],[0.53,0.22,0.12,0.12],[0.83,0.22,0.12,0.12],
+   [0.23,0.46,0.12,0.12],[0.53,0.46,0.12,0.12],[0.83,0.46,0.12,0.12],
+   [0.23,0.70,0.12,0.12],[0.53,0.70,0.12,0.12],[0.83,0.70,0.12,0.12]
+  ]}
+];
+
+let statusOcrState=null;
+
+function extractBrightGlyphCell(ctx,w,h,box){
+ const x0=Math.floor(box[0]*w),y0=Math.floor(box[1]*h);
+ const bw=Math.max(8,Math.floor(box[2]*w)),bh=Math.max(8,Math.floor(box[3]*h));
+ const d=ctx.getImageData(x0,y0,bw,bh).data;
+ const tw=36,th=24;
+ const mask=new Array(tw*th).fill(0);
+ let hi=0;
+ for(let y=0;y<th;y++){
+  const sy=Math.min(bh-1,Math.floor((y+0.5)*bh/th));
+  for(let x=0;x<tw;x++){
+   const sx=Math.min(bw-1,Math.floor((x+0.5)*bw/tw));
+   const k=(sy*bw+sx)*4;
+   const lum=0.299*d[k]+0.587*d[k+1]+0.114*d[k+2];
+   if(lum>165){mask[y*tw+x]=1;hi++}
+  }
+ }
+ return {width:tw,height:th,mask,highlightRatio:hi/(tw*th)};
+}
+
+function extractStatusPanelInput(canvas,fileName,presetIdx){
+ const preset=statusOcrPresets[presetIdx]||statusOcrPresets[0];
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const w=canvas.width,h=canvas.height;
+ if(preset.mode==='ns2-panel'){
+  const [x,y,vw,vh]=ns2Viewport(ctx,w,h);
+  const boxes=preset.statBoxes.map(([rx,ry,rw,rh])=>[(x+rx*vw)/w,(y+ry*vh)/h,rw*vw/w,rh*vh/h]);
+  const {panel:explicitStats,panelConfidences:explicitStatConfidences}=recognizeNs2Panel(ctx,w,h,boxes);
+  return {fileName,imageWidth:w,imageHeight:h,explicitStats,explicitStatConfidences};
+ }
+ const statCells=preset.statBoxes.map(b=>extractBrightGlyphCell(ctx,w,h,b));
+ const capCells=preset.capBoxes?preset.capBoxes.map(b=>extractBrightGlyphCell(ctx,w,h,b)):null;
+ return {fileName,imageWidth:w,imageHeight:h,statCells,capCells};
+}
+
+function openStatusPanelOcr(){
+ if(busy||savingAction||restoreBusy)return toast('请等待当前操作完成');
+ statusOcrState=null;
+ openP9Modal('角色状态面板截图识别（纯离线）',
+  '<p class="hint">右侧面板布局只识别九维当前值。上限沿用档案，未设置时默认 99，请按游戏核对。低置信度或模糊数字将标为未知，绝不根据种子猜数；需人工核对后才写入档案。</p>'+
+  '<label>截图布局<select id="statusOcrPreset">'+statusOcrPresets.map((p,i)=>'<option value="'+i+'">'+txt(p.name)+'</option>').join('')+'</select></label>'+
+  '<input id="statusOcrFile" type="file" accept="image/*" hidden>'+
+  '<button type="button" class="primary cta" id="statusOcrPickBtn" onclick="pickStatusOcrImage()">选择角色状态截图</button>'+
+  '<div id="statusOcrOut" aria-live="polite"></div>');
+ el('statusOcrFile').onchange=async e=>{
+  const f=e.target.files?.[0];
+  e.target.value='';
+  if(f)await analyzeStatusImageFile(f);
+ };
+}
+
+async function pickStatusOcrImage(){
+ if(window.eg?.post){
+  try{
+   const items=await rpc('pickImages');
+   if(!items?.length)return;
+   await analyzeStatusDataUrl(items[0].dataUrl,items[0].name||'status.png');
+  }catch(e){toast(e.message||'读取截图失败')}
+ }else{
+  el('statusOcrFile')?.click();
+ }
+}
+
+async function analyzeStatusImageFile(file){
+ const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(file)});
+ return analyzeStatusDataUrl(url,file.name);
+}
+
+async function analyzeStatusDataUrl(dataUrl,fileName){
+ const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(Error('图片解码失败'));im.src=dataUrl});
+ const cv=document.createElement('canvas');
+ cv.width=img.naturalWidth||img.width;cv.height=img.naturalHeight||img.height;
+ cv.getContext('2d').drawImage(img,0,0);
+ return runStatusOcrOnCanvas(cv,fileName);
+}
+
+async function runStatusOcrOnCanvas(canvas,fileName='status.png',presetOverride=null){
+ const out=el('statusOcrOut');
+ if(!out)return;
+ out.innerHTML='<p class="hint">正在本机离线识别九维数值…</p>';
+ try{
+  const presetIdx=presetOverride!=null?presetOverride:+(el('statusOcrPreset')?.value||0);
+  const payload=extractStatusPanelInput(canvas,fileName,presetIdx);
+  const owner=s;
+  const rep=await rpc('ocrStatus',payload);
+  if(owner!==s||el('statusOcrOut')!==out)return;
+  statusOcrState={profileId:s.id,report:rep};
+  renderStatusOcrResult();
+  return rep;
+ }catch(e){
+  out.innerHTML='<p class="note">'+txt(e.message||'状态面板识别失败')+'</p>';
+ }
+}
+
+function renderStatusOcrResult(){
+ const out=el('statusOcrOut'),st=statusOcrState;
+ if(!out||!st)return;
+ const r=st.report;
+ const curLim=effectiveLimits(s);
+ const hasCaps=Array.isArray(r.caps);
+ const warns=r.warnings?.length?'<div class="note">'+r.warnings.map(txt).join('<br>')+'</div>':'';
+ const rows=names.map((n,i)=>{
+  const v=r.stats[i],c=r.statConfidences[i];
+  const low=v<0||c<70;
+  const capV=hasCaps?r.caps[i]:(curLim?.caps?.[i]??99);
+  const capLow=hasCaps&&(r.caps[i]<1||(r.capConfidences?.[i]||0)<70);
+  return '<div class="stOcrRow'+(low||capLow?' stOcrLow':'')+'">'+
+   '<div class="line"><b>'+n+'</b><small>'+(low?'⚠ 低置信/未知 ('+c+'%)':'置信 '+c+'%')+'</small></div>'+
+   '<div class="grid two"><label>当前值<input type="number" inputmode="numeric" id="stOcrVal'+i+'" min="0" max="999" placeholder="?" value="'+(v>=0?v:'')+'"></label>'+
+   '<label>上限<input type="number" inputmode="numeric" id="stOcrCap'+i+'" min="1" max="999" placeholder="?" value="'+(capV>=1?capV:'')+'"></label></div></div>';
+ }).join('');
+ out.innerHTML=warns+'<div class="stOcrList">'+rows+'</div>'+
+  '<label class="check7"><input type="checkbox" id="stOcrSyncBase" '+(s.seed==null&&!s.rows.length?'checked':'')+'>同时写入「反解起始属性」</label>'+
+  '<div id="stOcrErr" class="hint" style="color:var(--brass)"></div>'+
+  '<button type="button" class="primary cta" id="stOcrCommitBtn" onclick="commitStatusOcr()">确认写入当前角色面板</button>';
+}
+
+async function commitStatusOcr(){
+ const st=statusOcrState;
+ if(!st||st.profileId!==s.id||savingAction)return;
+ try{
+  const stats=names.map((n,i)=>{
+   const raw=(el('stOcrVal'+i)?.value??'').trim();
+   if(raw===''||!/^\d+$/.test(raw))throw Error('请核对并补全「'+n+'」当前值（0–999）');
+   const v=+raw;if(v<0||v>999)throw Error(n+' 当前值须在 0–999 之间');
+   return v;
+  });
+  const caps=names.map((n,i)=>{
+   const raw=(el('stOcrCap'+i)?.value??'').trim();
+   if(raw===''||!/^\d+$/.test(raw))throw Error('请核对并补全「'+n+'」上限（1–999）');
+   const v=+raw;if(v<1||v>999)throw Error(n+' 上限须在 1–999 之间');
+   if(v<stats[i])throw Error(n+' 上限不能低于当前值');
+   return v;
+  });
+  const syncBase=!!el('stOcrSyncBase')?.checked;
+  const pid=s.id;
+  const ok=await commitArchive(cand=>{
+   const p=cand.files.find(x=>x.id===pid);
+   if(!p||cand.activeProfileId!==pid)return false;
+   const prevLim=p.limits||{stock:null,tier:0,minimums:zero()};
+   p.limits={...prevLim,stats,caps,minimums:(prevLim.minimums||zero()).map((m,i)=>Math.min(m,caps[i]))};
+   if(syncBase)p.baseStats=stats.slice();
+  },'状态面板截图写入前',{stay:true,onError:msg=>{if(el('stOcrErr'))el('stOcrErr').textContent=msg}});
+  if(!ok)return;
+  closeP9Modal();statusOcrState=null;render();
+  toast('已写入角色九维当前面板与上限');
+ }catch(e){
+  if(el('stOcrErr'))el('stOcrErr').textContent=e.message;
+ }
 }

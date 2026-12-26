@@ -124,7 +124,7 @@ async function nextGoal(id,profile){
  let skip=g.index;
  while(skip>=parts[0])skip-=parts.shift();
  parts[0]-=skip;
- const lim=effectiveLimits(s),invRev=sharedInventoryRev(s);
+ const lim=routeLimits(s),invRev=sharedInventoryRev(s);
  const remainingExams=total(g.waits.slice(g.index));
  const avail=Math.min(s.tickets,lim?.stock?.[lim.tier]??s.tickets);
  if(remainingExams>avail){
@@ -139,6 +139,6 @@ async function nextGoal(id,profile){
  const a=o.first;
  planned={steps:[a],invRev};
  el('next').innerHTML='<h2>'+(a.exam?'还需考 '+g.waits[g.index]+' 次':'升级到 Lv.'+(lv()+1))+'</h2><p>'+(g.limited?'近似 · ':'')+goalNames[g.kind]+' · '+goalStatus(g)+'</p><p>'+
- (a.exam?'本次通过门槛 '+a.pass+'% · 考后保持原配置':fmt(a.gains))+'</p>';
+ (a.exam?(g.resourceTier===4?'消耗战象兵专用证 · ':'')+'本次通过门槛 '+a.pass+'% · 考后保持原配置':fmt(a.gains))+'</p>';
  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>')
 }

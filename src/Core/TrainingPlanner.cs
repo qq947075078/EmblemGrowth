@@ -134,39 +134,64 @@ public static class TrainingPlanner
             return Trace(route,Horizon);
         }
         static Bucket[] Layer()=>Enumerable.Range(0,Horizon+1).Select(_=>new Bucket()).ToArray();
-        public Report Solve(){
+        public Report Solve(List<(Result Best,bool Limited)>? curve=null,CancellationToken token=default){
             var direct=Trace(Enumerable.Repeat(Choice(current,0),count).ToArray(),budget);
             int options=outfits[0].Length;
             int width=Math.Clamp(900000/(count*(Horizon+1)*(request.Swaps==0?1:options)),1,512);
             var layer=Layer();
             layer[0].Keep(new(initial,current,0,0,Measure(initial),null));
             bool limited=false,hintLimited=false;
+            int firstTrim=int.MaxValue;
+            int maxT=curve==null?Horizon:budget;
+            var rollBands=new FastChoiceRoll[count][];
             for(int l=0;l<count;l++){
+                if(l==0||outfits[l]!=outfits[l-1]){
+                    rollBands[l]=new FastChoiceRoll[options];
+                    for(int g=0;g<options;g++)rollBands[l][g]=new FastChoiceRoll(outfits[l][g].Rates,floor);
+                }else rollBands[l]=rollBands[l-1];
+            }
+            for(int l=0;l<count;l++){
+                token.ThrowIfCancellationRequested();
                 var next=Layer();
                 var carry=new Bucket();
-                for(int t=0;t<=Horizon;t++){
+                var bandRolls=rollBands[l];
+                for(int t=0;t<=maxT;t++){
                     var pool=layer[t];
                     if(starts[l]){
                         foreach(var n in pool.Values)carry.Keep(n);
                         pool=carry;
                     }
                     if(pool.Trim(width)){
+                        firstTrim=Math.Min(firstTrim,t);
                         if(t<=budget)limited=true;
                         else hintLimited=true;
                     }
                     // Before a cap is reached the same outfit consumes the same draws.
                     // Capped attributes change the roll mask and must be evaluated separately.
-                    var cache=new int[options][];
+                    var cache=new Stat9?[options];
+                    uint stepSeed=seeds[l+t];
                     foreach(var n in pool.Values){
                         bool canSwitch=starts[l]&&n.Changes<request.Swaps;
                         bool capped=false;
                         for(int i=0;i<9;i++)if(n.Panel[i]>=caps[i]){capped=true;break;}
                         for(int g=canSwitch?0:n.Equipped;g<(canSwitch?options:n.Equipped+1);g++){
-                            var rates=outfits[l][g].Rates;
-                            int[] gain=capped?Level(seeds[l+t],rates,floor,n.Panel,caps).Gains:
-                                (cache[g]??=Level(seeds[l+t],rates,floor).Gains);
                             int[] panel=new int[9];
-                            for(int i=0;i<9;i++)panel[i]=Math.Min(caps[i],n.Panel[i]+gain[i]);
+                            if(capped){
+                                var gain=Level(stepSeed,outfits[l][g].Rates,floor,n.Panel,caps).Gains;
+                                for(int i=0;i<9;i++)panel[i]=Math.Min(caps[i],n.Panel[i]+gain[i]);
+                            }else{
+                                var cg=cache[g]??=(cache[g]=bandRolls[g].RollUncapped(stepSeed,out _));
+                                var gv=cg.Value;
+                                panel[0]=Math.Min(caps[0],n.Panel[0]+gv.S0);
+                                panel[1]=Math.Min(caps[1],n.Panel[1]+gv.S1);
+                                panel[2]=Math.Min(caps[2],n.Panel[2]+gv.S2);
+                                panel[3]=Math.Min(caps[3],n.Panel[3]+gv.S3);
+                                panel[4]=Math.Min(caps[4],n.Panel[4]+gv.S4);
+                                panel[5]=Math.Min(caps[5],n.Panel[5]+gv.S5);
+                                panel[6]=Math.Min(caps[6],n.Panel[6]+gv.S6);
+                                panel[7]=Math.Min(caps[7],n.Panel[7]+gv.S7);
+                                panel[8]=Math.Min(caps[8],n.Panel[8]+gv.S8);
+                            }
                             next[t].Keep(new(panel,g,t,n.Changes+(g==n.Equipped?0:1),Measure(panel),n));
                         }
                     }
@@ -178,9 +203,10 @@ public static class TrainingPlanner
                 var node=layer[t].Values.MinBy(n=>Rank(n))!;
                 if(Rank(node).CompareTo(Rank(best))<0)best=Describe(node);
                 if(t==0)free=best;
+                curve?.Add((best,t>=firstTrim));
             }
             Result? extra=null;
-            for(int t=budget+1;t<=Horizon;t++){
+            for(int t=budget+1;curve==null&&t<=Horizon;t++){
                 var node=layer[t].Values.MinBy(n=>Rank(n))!;
                 if(Rank(node).CompareTo(Rank(extra??best))<0)extra=Describe(node);
                 if(extra?.Gap==0)break;
@@ -188,7 +214,12 @@ public static class TrainingPlanner
             return new(direct,free,best,extra,budget,limited,limited||hintLimited,options);
         }
     }
-    public static Report Calculate(Input input)=>new Search(input).Solve();
+    public static (Result Best,bool Limited)[] Curve(Input input,CancellationToken token=default){
+        List<(Result,bool)> list=[];
+        new Search(input).Solve(list,token);
+        return list.ToArray();
+    }
+    public static Report Calculate(Input input,CancellationToken token=default)=>new Search(input).Solve(null,token);
     public static Result Replay(Input input)=>new Search(input).Trace(input.Route??throw new ArgumentException("缺少路线"),
         input.Basis.Limits!.Budget(input.Basis.Tickets));
 }

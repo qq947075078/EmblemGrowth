@@ -5,6 +5,16 @@ namespace EmblemGrowth;
 // Stored class indices and animal IDs are unchanged. Localize only at the UI boundary.
 public static class JobDisplay
 {
+    static readonly Dictionary<string,string> Icons=ReadIcons();
+    static Dictionary<string,string> ReadIcons()
+    {
+        using var file=typeof(JobDisplay).Assembly.GetManifestResourceStream("ClassIcons.json")!;
+        using var doc=System.Text.Json.JsonDocument.Parse(file);
+        return doc.RootElement.EnumerateArray().ToDictionary(
+            item=>item.GetProperty("code").GetString()!,item=>item.GetProperty("file").GetString()!);
+    }
+    public static string? Icon(string id)=>Icons.GetValueOrDefault(id);
+
     public static string Tier(ClassGrowthData job) => job.Id=="JID_無職" ? "初始" : job.Tier switch
     {
         ClassTier.Beginner => "低阶",

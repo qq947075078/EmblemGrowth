@@ -148,7 +148,7 @@ function renderManualCmpItems(d,r,levelIndex){
   const job=catalog.jobs[c.config.job];
   const dp=(c.deltaPoints>0?'+':'')+c.deltaPoints;
   const animalArg=JSON.stringify(c.config.animal);
-  return '<div class="row cmpItem"><div class="grow"><div class="line" style="justify-content:flex-start;gap:5px;flex-wrap:wrap"><b>'+txt(description(c.config))+'</b><span class="slotChip">'+txt(job.tier)+'</span>'+(c.currentChoice?'<span class="badge">当前选中</span>':'')+(c.owned?'':'<span class="badge warnBadge">未取得</span>')+'</div>'+
+  return '<div class="row cmpItem"><div class="grow"><div class="line" style="justify-content:flex-start;gap:5px;flex-wrap:wrap"><b class="jobName">'+jobIcon(job)+txt(description(c.config))+'</b><span class="slotChip">'+txt(job.tier)+'</span>'+(c.currentChoice?'<span class="badge">当前选中</span>':'')+(c.owned?'':'<span class="badge warnBadge">未取得</span>')+'</div>'+
    '<small>+'+c.points+' 点（'+dp+'）· '+c.items+' 项 · '+c.score+' 分</small>'+miniStatPills(c.gains)+'</div>'+
    '<div class="manualPickCol"><button type="button" class="text" data-pick-one="'+c.config.job+'" onclick=\'applyManualGear('+levelIndex+','+c.config.job+','+animalArg+','+c.config.bond+',false)\'>本级</button>'+
    '<button type="button" class="text" data-pick-all="'+c.config.job+'" onclick=\'applyManualGear('+levelIndex+','+c.config.job+','+animalArg+','+c.config.bond+',true)\'>此后</button></div></div>'
@@ -182,7 +182,7 @@ function clearManualGear(levelIndex){
  runManualSim()
 }
 function manualInput(d){
- const kit=draftKit();
+ const kit=atlasKit(draftKit());
  return {
   unit:s.unit,level:lv(),seed:s.seed,floor:s.floor,current:current(s),kit,
   weights:s.weights,tickets:s.tickets,limits:effectiveLimits(s),
@@ -300,7 +300,7 @@ async function nextManual(id,profile){
  }
  const rem=g.waits.length-g.index;
  const r=await rpc('manual',{
-  unit:s.unit,level:lv(),seed:s.seed,floor:s.floor,current:current(s),kit:draftKit(),
+  unit:s.unit,level:lv(),seed:s.seed,floor:s.floor,current:current(s),kit:atlasKit(draftKit()),
   weights:s.weights,tickets:s.tickets,limits:lim,
   horizon:rem,waits:g.waits.slice(g.index),gear:m.gear.slice(g.index)
  });

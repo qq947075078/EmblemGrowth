@@ -87,6 +87,8 @@ const run=async()=>{
    .replace('/* dashboard.css */',fs.readFileSync(path.join(root,'src/App/dashboard.css'),'utf8'))
    .replace(/<script src="([a-z-]+\.js)"><\/script>/g,(_,f)=>'<script>'+fs.readFileSync(path.join(root,'src/App',f),'utf8')+'</script>');
   await page.route('https://local.test/**',r=>r.fulfill({contentType:'text/html',body:html}));
+  await page.route(/^https:\/\/local\.test\/classicons\/[a-z_]+\.webp$/i,r=>r.fulfill({path:path.join(root,'src/App/ClassIcons',path.basename(r.request().url()))}));
+
   await page.route(/^https:\/\/local\.test\/portraits\/U\d{3}\.png$/,r=>r.fulfill({path:path.join(root,'src/App/Portraits',path.basename(r.request().url()))}));
   db.prepare('INSERT INTO saves VALUES(1,?)').run(fs.readFileSync(path.join(__dirname,'fixtures/legacy-demo.json'),'utf8'));
   await page.goto('https://local.test/');
@@ -349,7 +351,7 @@ const run=async()=>{
   await page.locator('#app button.cta').first().click();await page.evaluate(()=>writing);
   await page.reload();await page.waitForSelector('#next');await click('记录');await page.waitForSelector('.gains');
   assert.deepEqual(await page.evaluate(()=>[archive.files.length,s.nick,s.rows[0][0]]),[3,'小队二号',1]);
-  await check('narrow');await click('队伍');await page.getByText('打开',{exact:true}).nth(1).click();
+  await check('narrow');await click('队伍');await page.locator('.member[aria-pressed=false]').nth(1).click();
   assert.equal(await page.evaluate(()=>s.seed),1266728945);
   await click('记录');await click('返回观测模式');await click('确认');
   await click('反解');await page.getByText('继续全量搜索').waitFor();
@@ -394,7 +396,7 @@ const run=async()=>{
   assert.deepEqual(errors,[]);
   await page.click('#dismiss');await click('队伍');await page.evaluate(()=>writing);
   await click('更多');await page.click('#exportFile');await page.waitForFunction(()=>el('toast').textContent==='备份已导出');
-  assert.equal(JSON.parse(backup).schemaVersion,2);
+  assert.equal(JSON.parse(backup).schemaVersion,3);
   const validBackup=backup;
   const savedCount=await page.evaluate(()=>archive.files.length);
   await page.click('#history');await page.waitForSelector('[data-snapshot]');
@@ -414,7 +416,7 @@ const run=async()=>{
    assert.equal(backup,validBackup);
    assert.equal(db.prepare('SELECT data FROM saves WHERE id=1').get().data,before);
    assert.deepEqual(snapshotState(),snapshots);
-   assert.equal(await page.evaluate(()=>JSON.stringify(archive)),before);
+   assert.equal(await page.evaluate(()=>JSON.stringify(packArchive(archive))),before);
    assert.equal(await page.locator('#dialog[open]').count(),0)
   };
   for(pickerMode of ['cancel','fail']){
@@ -459,7 +461,7 @@ const run=async()=>{
   await page.waitForFunction(()=>el('toast').textContent.includes('模拟写入失败'));
   assert.equal(db.prepare('SELECT data FROM saves WHERE id=1').get().data,before);
   assert.deepEqual(db.prepare('SELECT id,reason FROM backups ORDER BY id').all(),historyBefore);
-  assert.equal(await page.evaluate(()=>JSON.stringify(archive)),before);
+  assert.equal(await page.evaluate(()=>JSON.stringify(packArchive(archive))),before);
   db.exec('DROP TRIGGER restore_fault');
   console.log('PASS invalid import rejection and SQLite rollback on injected write failure');
   // Use a visibly different valid archive so a no-op cannot pass the reload test.
@@ -482,7 +484,7 @@ const run=async()=>{
   assert.equal(db.prepare('SELECT data FROM saves WHERE id=1').get().data,'broken');
   await page.locator('[data-snapshot]').first().click();await click('确认');
   await page.waitForSelector('#nav button');await page.evaluate(()=>writing);
-  assert.equal(JSON.parse(db.prepare('SELECT data FROM saves WHERE id=1').get().data).schemaVersion,2);
+  assert.equal(JSON.parse(db.prepare('SELECT data FROM saves WHERE id=1').get().data).schemaVersion,3);
   await page.evaluate(()=>{
     const a=fresh(true);a.rows[2][1]=2;s=a;go(1)
   });
@@ -518,7 +520,7 @@ const run=async()=>{
   }),source.map((x,i)=>[63-i,x.name]));
   assert.deepEqual(await page.evaluate(()=>[s.unitKey,current(s).job,lv()]),['U002',15,2]);
   await page.setViewportSize({width:320,height:700});
-  await click('队伍');await page.getByText('打开',{exact:true}).first().click();await page.evaluate(()=>writing);
+  await click('队伍');await page.locator('.member[aria-pressed=false]').first().click();await page.evaluate(()=>writing);
   assert.equal(await page.evaluate(()=>s.unitKey),'U001');
   await page.reload();await page.waitForSelector('#next');await click('记录');await page.waitForSelector('.gains');
   await click('队伍');await click('＋ 新建');await page.click('#chooseUnit');
@@ -975,15 +977,18 @@ const run=async()=>{
   await page.check('#p9PromAck');await page.fill('#p9Prom0','7');await page.click('#p9ConfirmProm');
   await page.waitForFunction(()=>!savingAction&&currentBranch().kind==='official'&&currentBranch().inventory.stock[0]===7);
   // Original branch still has stock 5!
+  if(!await page.isVisible('#branchSelect'))await page.click('#branchTools summary');
   await page.selectOption('#branchSelect',officialBranchId);
   await page.waitForFunction(id=>!savingAction&&currentBranch().id===id,officialBranchId);
   assert.equal(await page.evaluate(()=>currentBranch().inventory.stock[0]),5);
   // New run -> completely fresh seed & legacy inventory, no inheritance from run 1!
+  if(!await page.isVisible('#newRunBtn'))await page.click('#branchTools summary');
   await page.click('#newRunBtn');await page.waitForSelector('#p9CreateRun');
   await page.fill('#p9RunName','二周目');await page.click('#p9CreateRun');
   await page.waitForFunction(()=>!savingAction&&archive.runs.length===2&&currentRun().name==='二周目');
   assert.deepEqual(await page.evaluate(()=>[currentBranch().inventory.mode,s.seed,s.rows.length]),['legacy',null,0]);
   // Switch back to run 1 and restore official branch from pinned checkpoint
+  if(!await page.isVisible('#runSelect'))await page.click('#branchTools summary');
   await page.selectOption('#runSelect',await page.evaluate(()=>archive.runs[0].id));
   await page.waitForFunction(()=>!savingAction&&currentRun().id===archive.runs[0].id);
   await page.click('[data-cp-restore="'+pinnedId+'"]');await page.waitForSelector('#p9DoRestore');
@@ -1213,7 +1218,7 @@ const run=async()=>{
    const p=archive.files.find(x=>x.seed!=null)||archive.files[0];
    archive.index=archive.files.indexOf(p);archive.activeProfileId=p.id;s=p;
    s.goal=null;s.done=[];s.seed=1266728945;s.tickets=0;s.levels=5;s.spare=null;s.swaps=0;s.swapMode='none';
-   await save('v129多职基线');go(2)
+   s.kit={...draftKit(),stage:1,fame:10,route:2,confirmed:catalog.jobs.map((_,i)=>i)};await save('v129多职基线');go(2)
   });
   await page.waitForSelector('#swapMode');
   const origScore=await page.evaluate(()=>lastPlanView.route.score);
@@ -1225,6 +1230,16 @@ const run=async()=>{
   const multiScore=await page.evaluate(()=>lastPlanView.route.score);
   assert(multiScore>=origScore,'multi-class auto swap score >= single class');
   assert(await page.evaluate(()=>lastPlanView.route.steps.some(st=>st.choiceIndex>0)),'multi-class planner actually switches jobs');
+  // Register the synthetic route's qualifications before testing execution.
+  await page.evaluate(async()=>{
+   const kit=draftKit();
+   for(const t of planned.steps){
+    const c=planned.pool[t.choiceIndex||0];
+    if(!kit.jobs.includes(c.job))kit.jobs.push(c.job)
+   }
+   s.kit=kit;await save('测试已取得资格');go(2)
+  });
+  await page.waitForSelector('.result button[onclick="advance()"]');
   await page.locator('.result button').click();
   await page.waitForFunction(()=>!savingAction&&s.done.length===1);
   await click('撤回上一步');

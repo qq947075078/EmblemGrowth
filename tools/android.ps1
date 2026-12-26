@@ -55,6 +55,16 @@ try {
                 if($archive.GetEntry("lib/$abiName/$file").Length -le 0){throw "Missing $abiName runtime or app library: $file"}
             }
         }
+        $icons=Get-Content src/Core/ClassIcons.json -Raw -Encoding UTF8 | ConvertFrom-Json
+        if($icons.Count -ne 59 -or @($archive.Entries | Where-Object FullName -like 'assets/classicons/*.webp').Count -ne 59){throw 'Expected 59 class icons'}
+        foreach($entry in $icons){
+            $icon=$archive.GetEntry("assets/classicons/$($entry.file)")
+            if(!$icon){throw "Missing class icon $($entry.code)"}
+            $stream=$icon.Open()
+            try {
+                if((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $entry.sha256){throw "Class icon mismatch $($entry.code)"}
+            } finally {$stream.Dispose()}
+        }
         # Fail packaging if the local portrait files are missing or changed.
         $portraits=Get-Content docs/头像来源.json -Raw -Encoding UTF8 | ConvertFrom-Json
         if($portraits.Count -ne 64 -or @($archive.Entries | Where-Object FullName -like 'assets/portraits/*.png').Count -ne 64){throw 'Expected 64 portraits'}

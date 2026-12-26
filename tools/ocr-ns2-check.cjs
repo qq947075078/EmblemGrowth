@@ -57,6 +57,9 @@ const suites = [
     const ocrCode = fs.readFileSync(path.join(root, 'src/App/ocr.js'), 'utf8');
     await page.setContent('<!doctype html><html><body><script>let uidSeq=0;const uid=p=>p+"_"+(++uidSeq);\n' + ocrCode + '</script></body></html>');
 
+    const stress=process.argv.includes('--stress');
+    for(const variant of stress?['original','dim','scaled','jpeg','bars','combined']:['original']){
+    let wrong=0,unknown=0;
     let allLv = 0, allStat = 0, allPanel = 0, allRows = 0, allTotal = 0, allImgs = 0;
     for (const suite of suites) {
       if (!fs.existsSync(suite.dir)) continue;
@@ -70,15 +73,26 @@ const suites = [
       }));
 
       const t0 = Date.now();
-      const rawFrames = await page.evaluate(async ({ images, presetIdx }) => {
+      const rawFrames = await page.evaluate(async ({ images, presetIdx, variant }) => {
         const out = [];
         for (const item of images) {
-          const img = await decodeImage(item.dataUrl);
+          let img = await decodeImage(item.dataUrl);
+          if(variant!=='original'){
+            const combined=variant==='combined';
+            const cv=document.createElement('canvas'),ctx=cv.getContext('2d');
+            const scale=variant==='scaled'||combined?0.75:1;
+            const border=variant==='bars'||combined?48:0;
+            const w=Math.round(img.width*scale),h=Math.round(img.height*scale);
+            cv.width=w+border*2;cv.height=h+border*2;ctx.fillRect(0,0,cv.width,cv.height);
+            if(variant==='dim'||combined)ctx.filter='brightness(75%)';
+            ctx.drawImage(img,border,border,w,h);
+            img=variant==='jpeg'||combined?await decodeImage(cv.toDataURL('image/jpeg',0.7)):cv
+          }
           const { raw } = extractFrameFeatures(img, item.name, presetIdx, {});
           out.push(raw);
         }
         return out;
-      }, { images, presetIdx: presetArg });
+      }, { images, presetIdx: presetArg, variant });
 
       const report = await send({
         op: 'ocrBatch',
@@ -94,21 +108,23 @@ const suites = [
       let lvOk = 0, statOk = 0, panelOk = 0, rowOk = 0, totalStats = 0;
       console.log(`=== ${suite.name} (${elapsed}ms) ===`);
       for (let idx = 0; idx < suite.truth.length; idx++) {
-        const f = report.frames[idx];
+        const f = report.frames.find(r=>r.fileName===images[scramble.indexOf(idx)].name);
+        if(f!==report.frames[idx])throw Error('Incorrect level ordering');
         const t = suite.truth[idx];
         const lMatch = f.levelBefore === t.lvBefore;
         if (lMatch) lvOk++;
         let rOk = true;
         for (let i = 0; i < 9; i++) {
           totalStats++;
-          if (f.gains[i] === t.gains[i]) statOk++; else rOk = false;
-          if (f.panel && f.panel[i] === t.panel[i]) panelOk++;
+          if (f.gains[i] === t.gains[i]) statOk++; else {rOk=false;if(f.gains[i]<0)unknown++;else wrong++}
+          if (f.panel && f.panel[i] === t.panel[i]) panelOk++; else rOk=false;
         }
         if (rOk && lMatch) rowOk++;
         console.log(`  #${idx + 1} ${f.fileName} lv=${f.levelBefore}->${f.levelBefore != null ? f.levelBefore + 1 : '?'}(conf=${f.levelConfidence}%) gains=[${f.gains.join(',')}] panel=[${(f.panel || []).join(',')}] ${rOk && lMatch ? 'PASS' : 'DIFF'}`);
       }
       const first = report.frames[0];
-      const derivedBase = first.panel.map((v, i) => v - first.gains[i]);
+      console.log('Minimum panel confidence',Math.min(...report.frames.flatMap(f=>f.panelConfidences)),'first', Math.min(...first.panelConfidences));
+      const derivedBase = (first.panel||[]).map((v, i) => v - first.gains[i]);
       const baseOk = JSON.stringify(derivedBase) === JSON.stringify(suite.expectedBase);
       console.log(`  BASE=[${derivedBase.join(',')}] ${baseOk ? 'PASS' : 'DIFF'}`);
       allLv += lvOk; allStat += statOk; allPanel += panelOk; allRows += rowOk; allTotal += totalStats; allImgs += suite.truth.length;
@@ -116,7 +132,9 @@ const suites = [
         throw Error(`Suite ${suite.name} did not achieve 100%`);
       }
     }
-    console.log(`TOTAL preset=${presetArg} imgs=${allImgs} lv_ok=${allLv}/${allImgs} stat_ok=${allStat}/${allTotal} (${(allStat * 100 / allTotal).toFixed(1)}%) panel_ok=${allPanel}/${allTotal} (${(allPanel * 100 / allTotal).toFixed(1)}%) row_ok=${allRows}/${allImgs}`);
+    if(allImgs!==10)throw Error('Expected both 5-image suites');
+    console.log(`TOTAL variant=${variant} wrong=${wrong} unknown=${unknown} preset=${presetArg} imgs=${allImgs} lv_ok=${allLv}/${allImgs} stat_ok=${allStat}/${allTotal} (${(allStat * 100 / allTotal).toFixed(1)}%) panel_ok=${allPanel}/${allTotal} (${(allPanel * 100 / allTotal).toFixed(1)}%) row_ok=${allRows}/${allImgs}`);
+    }
   } finally {
     if (browser) await browser.close();
     app.kill();

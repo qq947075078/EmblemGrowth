@@ -52,6 +52,7 @@ async function diagnose(){
   busy=false;button.disabled=false;el('actions').hidden=false;el('wait').hidden=true;el('wait').querySelector('button').textContent='暂停并保存'
  }
 }
+let justAdoptedSeed=null;
 function choosePosition(index){
  if(busy)return toast('请先停止计算');
  const result=s.solved,hit=result.samples[index];
@@ -66,9 +67,18 @@ function choosePosition(index){
    if(result===s.solved)adopt(value,full,pos,result.complete?'multiple':'partial')
   }
  }
+ const wsBtn=el('position-end-ws');
+ if(wsBtn){
+  wsBtn.hidden=!full||s.base+s.rows.length>=99;
+  wsBtn.querySelector('small').textContent='Lv. '+(s.base+s.rows.length)+'　·　一键进入向导与雷达图';
+  wsBtn.onclick=()=>{
+   modal.close();
+   if(result===s.solved)adopt(hit.current,full,'end','unique',12)
+  };
+ }
  modal.showModal()
 }
-function adopt(value,verified,position,origin='manual'){
+function adopt(value,verified,position,origin='manual',destTab=2){
  if(busy)return toast('请先停止计算');
  if(s.done.length)return toast('请先撤回执行步骤或新建档案');
  ensureArchiveV2();
@@ -90,5 +100,6 @@ function adopt(value,verified,position,origin='manual'){
   if(synced)s.limits={...(s.limits||{stock:null,tier:0}),stats:synced,caps:s.limits?.caps||Array(9).fill(99),minimums:s.limits?.minimums||zero()}
  }
  if(verified&&!branch&&currentBranch().kind==='official')appendCheckpoint(archive,currentBranch(),s.id,who(s)+' · 采用种子 '+value,true);
- discard();rememberUnit();save(branch?'创建独立档案前':'采用种子前');go(2)
+ justAdoptedSeed=verified?s.id:null;
+ discard();rememberUnit();save(branch?'创建独立档案前':'采用种子前');go(destTab)
 }

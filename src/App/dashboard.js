@@ -8,7 +8,7 @@ const navigation=[
  [5,'更多','M4 5h6v6H4ZM14 5h6v6h-6ZM4 15h6v6H4Zm10 3h6m-3-3v6']
 ];
 const darkMode=matchMedia('(prefers-color-scheme:dark)');
-let prefs={theme:'system',awake:false,haptic:false},screenActive=false,changing=false,savingAction=false,statListMode='gains';
+let prefs={theme:'system',awake:false,haptic:false,vectorAvatar:false},screenActive=false,changing=false,savingAction=false,statListMode='gains';
 function setStatListMode(mode){
  if(mode!=='gains'&&mode!=='totals')return;
  statListMode=mode;
@@ -16,6 +16,11 @@ function setStatListMode(mode){
  if(tab===2&&typeof paintPlannedRoute==='function'&&lastPlanView)paintPlannedRoute();
  if(tab===6&&typeof comparison!=='undefined'&&comparison&&el('comparison'))el('comparison').innerHTML=goalResults(comparison.p,comparison.r);
  if(tab===8&&typeof trainingReport!=='undefined'&&trainingReport&&el('outcomes'))el('outcomes').innerHTML=trainingResults(trainingReport.p,trainingReport.r);
+ if(tab===11&&typeof tlSession!=='undefined'&&tlSession&&el('tlResult')){
+  const prior=s.timeline?.end===tlSession.end?s.timeline.reference:null;
+  el('tlResult').innerHTML=timelineDiff(prior,tlSession.reference)+timelineResult(tlSession.report,tlSession.basis);
+ }
+ if(tab===12&&typeof paintWorkshopOutput==='function'&&typeof wsState!=='undefined'&&wsState?.result)paintWorkshopOutput();
 }
 function statModeToggleHtml(){
  return '<div class="segments statModeBar" role="group" aria-label="显示模式">'+
@@ -29,7 +34,7 @@ function statMatrixHtml(gains,totals,caps,isDeltaOnly){
    const cls=(g===2?'st-double':g===1?'st-up':'st-base')+(capped?' st-cap':'');
    const valText=isDeltaOnly?(v>0?'+'+v:'0'):String(v);
    const deltaTag=g>0?'<i class="stDelta'+(g===2?' d2':'')+'">+'+g+'</i>':'';
-   return '<div class="stCell '+cls+'"><span>'+n+'</span><b>'+valText+deltaTag+'</b></div>'
+   return '<div class="stCell '+cls+'"><span>'+n+(capped?'<i class="capLabel">满</i>':'')+'</span><b>'+valText+deltaTag+'</b></div>'
   }).join('')+'</div>'
  }
  return '<div class="statMatrix">'+names.map((n,i)=>{
@@ -66,6 +71,7 @@ async function setting(key,value){
  el('settings').inert=true;
  try{
   await rpc('settings',next);prefs=next;applyTheme();setScreen(isLive());
+  if(key==='vectorAvatar'&&el('hero')&&s){el('hero').dataset.unit='';el('hero').innerHTML=avatar(s.unit)}
   if(key==='haptic'&&value)pulse()
  }catch(e){toast('设置未保存，请重试')}
  finally{
@@ -78,33 +84,78 @@ function settingsPanel(){
  const toggle=(key,title,note)=>'<button class="toggle" role="switch" id="'+key+'" aria-checked="'+prefs[key]+'" onclick="setting(\''+key+'\',!prefs.'+key+')"><span>'+title+'<small>'+note+'</small></span><i></i></button>';
  return '<section id="settings" class="card"><h2>显示与操作</h2><div class="segments">'+['system','light','dark'].map((t,i)=>'<button data-theme="'+t+'" aria-pressed="'+(prefs.theme===t)+'" onclick="setting(\'theme\',this.dataset.theme)">'+['跟随系统','浅色','深色'][i]+'</button>').join('')+'</div>'+
  toggle('awake','实战常亮','有路线时，首页和规划页保持亮屏')+
- toggle('haptic','操作振动','确认、撤回时轻振，遵循系统触感设置')+'</section>'
+ toggle('haptic','操作振动','确认、撤回时轻振，遵循系统触感设置')+
+ toggle('vectorAvatar','纯矢量纹章头像','离线 SVG 纹章徽标替代游戏肖像（无第三方美术依赖）')+'</section>'
 }
+let navBuilt=false;
 function drawDashboard(){
  document.body.dataset.page=tab;
- el('nav').innerHTML=navigation.map(([i,title,d])=>{
-  const active=tab===i||[1,9,6,7,8].includes(tab)&&i===2;
-  return '<button aria-current="'+(active?'page':'false')+'" class="'+(active?'active':'')+'" onclick="go('+(i===2&&s.seed==null?1:i===2&&s.goal?(s.goal.manual?9:s.goal.training?8:6):i)+')"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+d+'"/></svg>'+title+'</button>'
- }).join('');
- const subnav=[1,9,2,6,7,8].includes(tab)?'<div class="segments subnav6"><button aria-pressed="'+(tab===1)+'" onclick="go(1)">反解</button><button aria-pressed="'+(tab===9)+'" onclick="go(9)">推演</button><button aria-pressed="'+(tab===2)+'" onclick="go(2)">规划</button><button aria-pressed="'+(tab===6)+'" onclick="go(6)">条件凹点</button><button aria-pressed="'+(tab===7)+'" onclick="go(7)">配装</button><button aria-pressed="'+(tab===8)+'" onclick="go(8)">培养</button></div>':'';
- el('app').innerHTML=subnav+[record,search,plan,team,home,()=>settingsPanel()+backupPanel()+about(),goals,outfits,training,manualWorkbench][tab]();
+ const navEl=el('nav');
+ if(!navBuilt||navEl.children.length!==navigation.length){
+  navEl.innerHTML=navigation.map(([i,title,d])=>
+   '<button data-nav="'+i+'"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+d+'"/></svg>'+title+'</button>'
+  ).join('');
+  navBuilt=true;
+ }
+ navigation.forEach(([i],idx)=>{
+  const btn=navEl.children[idx];
+  const active=tab===i||[1,9,6,7,8,10,11,12].includes(tab)&&i===2;
+  const target=i===2&&s.seed==null?1:i===2&&s.goal?(s.goal.manual?9:s.goal.training?8:6):i;
+  btn.setAttribute('aria-current',active?'page':'false');
+  btn.classList.toggle('active',active);
+  btn.onclick=()=>go(target);
+ });
+ const inPlan=[1,9,2,6,7,8,10,11,12].includes(tab);
+ const subnav=inPlan?'<div class="segments subnav6"><button aria-pressed="'+(tab===1)+'" onclick="go(1)">反解</button><button aria-pressed="'+(tab===9)+'" onclick="go(9)">推演</button><button aria-pressed="'+(tab===2)+'" onclick="go(2)">规划</button><button aria-pressed="'+(tab===6)+'" onclick="go(6)">条件凹点</button><button aria-pressed="'+(tab===7)+'" onclick="go(7)">配装</button><button aria-pressed="'+(tab===8)+'" onclick="go(8)">培养</button></div>':'';
+ const hubItems=[];
+ if(inPlan&&s.seed!=null&&lv()<99){
+  hubItems.push('<button type="button" id="openWizard" class="hubChip'+(tab===12?' active':'')+'" onclick="go(12)"><b>🧭 培养工作台</b><span>向导 · 雷达图 · 方案</span></button>');
+  if(tab!==10)hubItems.push('<button type="button" id="openFree" class="hubChip" onclick="go(10)"><b>∞ 无限制</b><span>独立试算</span></button>');
+  if([2,8,10,12].includes(tab))hubItems.push('<button type="button" id="openTimeline" class="hubChip'+(tab===11?' active':'')+'" onclick="go(11)"><b>📅 分阶段</b><span>名声 · 补给</span></button>');
+ }
+ if([1,2,7,10,11,12].includes(tab)){
+  hubItems.push('<button type="button" class="hubChip" id="openAtlas" onclick="openAtlas()"><b>📖 图鉴</b><span id="atlasBadge">解锁任务 '+atlasLog(s).length+' / '+catalog.quests.length+'</span></button>');
+ }
+ const hubStrip=hubItems.length?'<div class="hubStrip" role="toolbar" aria-label="培养工具快捷入口">'+hubItems.join('')+'</div>':'';
+ const syncEntry=(tab===2||tab===4)&&s.seed!=null&&lv()<99?'<button class="text cta syncLink" id="openProgressSync" onclick="openProgressSync()">漏记升级或考试？找回当前进度 ›</button>':'';
+ const adoptJump=tab===2&&typeof justAdoptedSeed!=='undefined'&&justAdoptedSeed===s.id&&s.seed!=null&&lv()<99
+  ?'<div class="card adoptBanner" id="justAdoptedBanner"><div class="line"><div class="grow"><b>✓ 唯一种子已锁定</b><small>推荐使用培养工作台一键配置方向并预览毕业雷达图</small></div><button type="button" class="primary" id="goWorkshopAfterAdopt" onclick="justAdoptedSeed=null;go(12)">去工作台 ›</button></div></div>':'';
+ el('app').innerHTML=subnav+hubStrip+adoptJump+(tab===2?syncEntry:'')+[record,search,plan,team,home,()=>settingsPanel()+backupPanel()+about(),goals,outfits,training,manualWorkbench,freePage,timelinePage,workshopPage][tab]()+(tab===4?syncEntry:'');
  setScreen(isLive());
  if(tab===9&&s.seed!=null&&lv()<99)runManualSim();
  if(tab===8&&!s.goal&&s.seed!=null&&lv()<99)initTraining();
  if(tab===7&&!s.goal&&s.seed!=null&&lv()<99)initOutfits();
+ if(tab===12&&typeof paintWorkshopOutput==='function'&&typeof wsState!=='undefined'&&wsState?.result)paintWorkshopOutput();
  if(tab===4&&s.seed!=null&&(lv()<99||s.goal))nextAction()
 }
 function exams(x){return x.done.reduce((n,t)=>n+(t.exam?1:0)+(t.skips||0),0)}
 function counts(){
- const lim=effectiveLimits(s);
+ const lim=routeLimits(s);
  const stock=lim?.stock?.[lim.tier];
  const remaining=Math.min(s.tickets,stock??s.tickets);
  const prefix=isSharedActive(s)?'共享':(s.trial||currentBranch()?.kind==='trial'?'试算':'');
  return '<div class="counts"><span>已考 <b id="examCount">'+exams(s)+'</b> 次</span><span>已升 <b>'+s.done.filter(t=>!t.exam).length+'</b> 级</span><span>还能考 <b id="available">'+remaining+'</b> 次</span></div>'+
- (stock==null?'':'<small class="resources">剩余预算 '+s.tickets+' 次　·　'+prefix+tiers[lim.tier]+'证 '+stock+' 张</small>')
+ (stock==null?'':'<small class="resources">剩余预算 '+s.tickets+' 次　·　'+prefix+(s.goal?.resourceTier===4?'战象兵专用':tiers[lim.tier])+'证 '+stock+' 张</small>')
 }
 function ratesGrid(next=null){
- return '<section class="card growth"><div class="line"><h2>'+(next?'本步配装成长率':'当前成长率')+'</h2><button class="text" onclick="go(0)">升级记录　›</button></div><div class="grid">'+(next||current(s)).rates.map((v,i)=>'<div><span>'+names[i]+'</span><b>'+v+'<small>%</small></b><div><i style="width:'+Math.min(100,v)+'%"></i></div></div>').join('')+'</div></section>'
+ return '<section class="card growth"><div class="line"><h2>'+(next?'本步配装成长率':'当前成长率')+'</h2><button class="text" onclick="go(0)">升级记录　›</button></div><div class="grid">'+(next||current(s)).rates.map((v,i)=>'<div class="'+(v>=100?'guaranteed':'')+'"><span>'+names[i]+'</span><b>'+v+'<small>%</small></b><div><i style="width:'+Math.max(0,Math.min(100,v))+'%"></i></div></div>').join('')+'</div></section>'
+}
+function onboardStepperHtml(){
+ const n=s.rows.length,h=s.solved,full=h?.complete,ready=s.seed!=null;
+ const cur=ready?(s.done.length?4:3):((full&&h.total===1)||h||n>=5)?2:(!s.demo||n>0)?1:0;
+ const items=[
+  ['建档','setup()'],
+  ['录入','go(0)'],
+  ['反解','go(1)'],
+  ['规划','go(12)'],
+  ['执行','go(4)']
+ ];
+ return '<div class="card onboardCard" id="onboardStepper" aria-label="新手培养进度"><div class="onboardRow">'+
+  items.map(([lbl,act],i)=>{
+   const st=i<cur?'done':i===cur?'cur':'todo';
+   const clickable=i<=2||ready;
+   return '<button type="button" class="obStep '+st+'"'+(clickable?' onclick="'+act+'"':' disabled')+'><i>'+(i<cur?'✓':(i+1))+'</i><span>'+lbl+'</span></button>';
+  }).join('')+'</div></div>';
 }
 function home(){
  const n=s.rows.length,h=s.solved,full=h?.complete,ready=s.seed!=null,problem=ready?null:issues()[0];
@@ -128,14 +179,20 @@ function home(){
  }
  const action=label?'<button id="nextButton" class="primary cta" onclick="'+(full&&h.total===1&&!ready&&!problem?'choosePosition(0)':label==='档案设置'?'setup()':'go('+dest+')')+'">'+label+'　→</button>':'';
  return '<section class="card focus"><div class="line"><span class="eyebrow">◆　下一步</span><span class="badge">'+(ready?seedSource():s.demo?'示例档案':'观测中')+'</span></div><div id="next" aria-live="polite"><h2>'+heading+'</h2><p>'+note+'</p>'+action+'</div>'+
- (ready?counts():'')+'</section>'+ratesGrid()+
- (ready?'<div class="dock" id="dock">'+undoButton()+'</div><div class="grid two"><button class="secondary" onclick="go('+(s.goal?.manual?9:s.goal?.training?8:s.goal?6:2)+')">'+(s.goal?.manual?'查看手动路线':s.goal?.training?'查看培养路线':s.goal?'查看条件路线':'自动规划')+'</button><button class="secondary" onclick="go(9)">原始推演表</button></div>':s.demo?'<button class="secondary cta" onclick="create()">＋ 建立我的档案</button>':'<button class="secondary cta" onclick="go(1)">已有种子或提前反解</button>')
+ (ready?counts():'')+'</section>'+
+ (!ready?onboardStepperHtml()+'<details class="card" id="startGuide" '+(!s.demo&&!n?'open':'')+'><summary>第一次使用 · 从记录到升级</summary><p>① 核对当前职业、坐骑和起始等级。连续记录 5–6 次升级，期间不要换职或考试。</p><p>② 反解种子，按实际读档位置确认。已有种子可直接填写。</p><p>③ 先用固定职业规划，按首页提示操作，核对实机涨点后再确认。</p><button class="text" onclick="go(1)">已有种子，前往填写 ›</button></details>':'')+ratesGrid()+
+ (ready?'<div class="dock" id="dock">'+undoButton()+'</div><div class="grid two homeQuickRow"><button class="secondary" onclick="go('+(s.goal?.manual?9:s.goal?.training?8:s.goal?6:2)+')">'+(s.goal?.manual?'查看手动路线':s.goal?.training?'查看培养路线':s.goal?'查看条件路线':'自动规划')+'</button><button class="secondary" onclick="go(9)">原始推演表</button></div>'+(lv()<99?'<button class="secondary cta homeWorkshopBtn" id="homeOpenWorkshop" onclick="go(12)">🧭 智能培养工作台 · 向导与多方案对比 ›</button>':''):s.demo?'<button class="secondary cta" onclick="create()">＋ 建立我的档案</button>':'<button class="secondary cta" onclick="go(1)">已有种子或提前反解</button>')
 }
 function undoButton(){return s.done.length?'<button class="secondary" id="undoAction" onclick="undo()">撤回上一步</button>':''}
 async function nextAction(){
  const id=activeId,profile=s,invRev=sharedInventoryRev(s);
  try{
-  if(s.goal)return await nextGoal(id,profile);
+  if(s.goal){
+   await nextGoal(id,profile);
+   if(id===activeId&&s===profile&&planned?.steps?.[0]&&el('nextButton'))
+    el('next').insertAdjacentHTML('beforeend',stepEffect(planned.steps[0],planned.afterFirst));
+   return
+  }
   const report=await rpc('plan',buildPlanRpc(s,{levels:Math.min(s.levels,99-lv()),tickets:s.tickets,weights:s.weights,limits:effectiveLimits(s),spare:s.spare,swaps:s.swaps||0}));
   if(id!==activeId||s!==profile||!el('next'))return;
   const a=report.route.steps[0];
@@ -143,8 +200,14 @@ async function nextAction(){
   const switched=report.pool?(a.choiceIndex||0)>0:!!a.alternate;
   const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(switched?'切换至 '+description(nextCfg)+' · ':'')+'升级到 Lv.'+(lv()+1);
   const note=a.exam?'通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。':fmt(a.gains);
-  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+txt(note)+'</p>';
-  planned=report.route;planned.invRev=invRev;planned.pool=report.pool||null;
+  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+txt(note)+'</p>'+stepEffect(a,nextCfg);
+  planned=report.route;planned.invRev=invRev;planned.pool=report.pool||null;planned.afterFirst=report.afterFirst||null;
+  const blocked=planRestriction(planned);
+  if(blocked){
+   el('next').innerHTML+='<p>'+txt(blocked)+'</p>';
+   el('dock').insertAdjacentHTML('beforeend','<button class="primary" onclick="go(7)">核对配装</button>');
+   return
+  }
   el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>')
  }catch(e){
   if(id===activeId){setScreen(false);el('next').innerHTML='<h2>请检查规划条件</h2><p>'+txt(e.message)+'</p>'}

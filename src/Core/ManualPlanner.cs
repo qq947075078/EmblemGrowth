@@ -168,7 +168,7 @@ public static class ManualPlanner
             }
             int chosenBond=string.IsNullOrEmpty(chosen.Animal)?0:chosen.Bond;
             var cfg=ResolveAny(basis,chosen.Job,chosen.Animal,chosenBond,curLevel);
-            bool owned=IsOwned(kit,p.Current,chosen.Job,chosen.Animal,chosenBond);
+            bool owned=IsOwned(kit,p.Current,chosen.Job,chosen.Animal,chosenBond)&&ProgressRules.Eligible(basis,chosen.Job);
             allOwned&=owned;
             bool switched=chosen.Job!=prevGear.Job||chosen.Animal!=prevGear.Animal||(chosen.Animal!=""&&chosenBond!=prevGear.Bond);
             if(switched)changes++;
@@ -249,6 +249,7 @@ public static class ManualPlanner
         AddCandidate(chosen.Job,chosen.Animal,chosen.Bond,IsOwned(kit,basis.Current,chosen.Job,chosen.Animal,chosen.Bond));
         foreach(int jobId in kit.Jobs)
         {
+            if(!ProgressRules.Eligible(basis,jobId))continue;
             var j=Data.ClassRoster[jobId];
             AddCandidate(jobId,"",0,true);
             foreach(var m in kit.Mounts)
@@ -260,7 +261,7 @@ public static class ManualPlanner
             {
                 if(kit.Jobs.Contains(jobId))continue;
                 var j=Data.ClassRoster[jobId];
-                if(!AllowedForUnit(unit,j,kit.Stage))continue;
+                if(!AllowedForUnit(unit,j,kit.Stage)||!ProgressRules.Eligible(basis,jobId,true))continue;
                 AddCandidate(jobId,"",0,false);
                 foreach(var m in kit.Mounts)
                     if(j.CanDeploy(Data.Animals[m.Id]))AddCandidate(jobId,m.Id,m.Bond,false);

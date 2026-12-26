@@ -27,9 +27,10 @@ public static class TeamOptimizer
         int[]? Targets=null,
         int[]? Hard=null,
         int[]? Parts=null,
-        int Swaps=0);
+        int Swaps=0,
+        int StageOffset=0);
 
-    public record Input(int[] SharedStock,int SharedElephant,MemberRequest[] Members);
+    public record Input(int[] SharedStock,int SharedElephant,MemberRequest[] Members,int[]? FutureSupply=null);
 
     public record CurvePoint(
         int Exams,
@@ -75,20 +76,38 @@ public static class TeamOptimizer
 
     public record Report(PlanSummary Conservative,PlanSummary Priority,PlanSummary Balanced,bool Limited);
 
-    public static CurvePoint[] BuildCurve(MemberRequest m,int stockLimit)
+    public static CurvePoint[] BuildCurve(MemberRequest m,int stockLimit,CancellationToken token=default)
     {
         int cap=Math.Clamp(Math.Min(m.MaxExams,stockLimit),0,MaxExamCurvePerMember);
         bool useTraining=m.Targets!=null&&m.Targets.Length==9&&m.Targets.Any(v=>v>0)&&m.Limits?.Stats!=null;
         int levels=Math.Clamp(m.Levels,1,99-m.Level);
         var points=new List<CurvePoint>();
+        (TrainingPlanner.Result Best,bool Limited)[]? curve=null;
+        // Exam skips advance the seed, not the character level.
+        int[][][]? bands=null;
+        if(!useTraining&&m.Level<45&&m.Level+levels>35){
+            var basis=new OutfitPlanner.Input(m.Unit,m.Level,m.Seed,m.Floor,m.Current,m.Kit,m.Weights,cap,m.Limits);
+            var mount=m.Current.Animal==""?null:new OutfitPlanner.Mount(m.Current.Animal,m.Current.Bond);
+            int[][] band=[m.Current.Rates];
+            bands=new int[levels][][];
+            for(int i=0;i<levels;i++){
+                if(m.Level+i is 35 or 45)band=[OutfitPlanner.Resolve(basis,m.Current.Job,mount,m.Level+i).Rates];
+                bands[i]=band;
+            }
+        }
         for(int b=0;b<=cap;b++)
         {
+            token.ThrowIfCancellationRequested();
             if(useTraining)
             {
-                var lim=m.Limits! with {Stock=null,Tier=Math.Clamp(m.Tier,0,3)};
-                var basis=new OutfitPlanner.Input(m.Unit,m.Level,m.Seed,m.Floor,m.Current,m.Kit,m.Weights,b,lim);
-                int[] parts=m.Parts is {Length:>0}&&m.Parts.Sum()==levels?m.Parts:Enumerable.Repeat(1,levels).ToArray();
-                var rep=TrainingPlanner.Calculate(new(basis,m.Level+levels,m.Targets!,m.Hard??[],parts,m.Swaps));
+                if(curve==null)
+                {
+                    var lim=m.Limits! with {Stock=null,Tier=Math.Clamp(m.Tier,0,3)};
+                    var basis=new OutfitPlanner.Input(m.Unit,m.Level,m.Seed,m.Floor,m.Current,m.Kit,m.Weights,cap,lim);
+                    int[] parts=m.Parts is {Length:>0}&&m.Parts.Sum()==levels?m.Parts:Enumerable.Repeat(1,levels).ToArray();
+                    curve=TrainingPlanner.Curve(new(basis,m.Level+levels,m.Targets!,m.Hard??[],parts,m.Swaps),token);
+                }
+                var rep=curve[b];
                 var best=rep.Best;
                 int[] waits=best.Route.Select(c=>c.Wait).ToArray();
                 int totalScore=best.Gains.Sum(g=>g.Zip(m.Weights,(a,w)=>a*w).Sum());
@@ -98,7 +117,7 @@ public static class TeamOptimizer
             {
                 var lim=m.Limits!=null?m.Limits with {Stock=null,Tier=Math.Clamp(m.Tier,0,3)}:null;
                 byte effFloor=m.Kit.Stage>=3?(byte)0:m.Floor;
-                var rep=PanelPlanner.Calculate(m.Seed,m.Current.Rates,effFloor,levels,b,m.Weights,null,0,lim);
+                var rep=PanelPlanner.CalculateMulti(m.Seed,[m.Current.Rates],effFloor,levels,b,m.Weights,0,lim,bands,token);
                 var r=rep.Route;
                 int[] waits=new int[levels];
                 int lvIdx=0;
@@ -130,6 +149,9 @@ public static class TeamOptimizer
                 (pt.Gap==prev.Gap&&(pt.ExtraScore>prev.ExtraScore||pt.Score>prev.Score))));
             if(improves)filtered.Add(pt);
         }
+        // A discarded approximate point could have been better without pruning.
+        if(points.Any(x=>x.Limited)&&!filtered.Any(x=>x.Limited))
+            filtered[0]=filtered[0] with {Limited=true};
         return filtered.ToArray();
     }
 
@@ -140,9 +162,10 @@ public static class TeamOptimizer
         int Gap,
         int NetScore,
         int Exams,
-        int RawScore)
+        int RawScore,
+        int PriorityGain)
     {
-        public static Objective Zero=>new(0,0,0,0,0,0,0);
+        public static Objective Zero=>new(0,0,0,0,0,0,0,0);
         public Objective Add(CurvePoint pt,bool priority,int examPenalty)=>new(
             PrioHardGap+(priority?pt.HardGap:0),
             PrioGap+(priority?pt.Gap:0),
@@ -150,7 +173,8 @@ public static class TeamOptimizer
             Gap+pt.Gap,
             NetScore+pt.ExtraScore-pt.Exams*examPenalty,
             Exams+pt.Exams,
-            RawScore+pt.Score);
+            RawScore+pt.Score,
+            PriorityGain+(priority?pt.ExtraScore:0));
 
         public static bool Better(Objective a,Objective b,string kind)
         {
@@ -161,6 +185,7 @@ public static class TeamOptimizer
                 if(a.HardGap!=b.HardGap)return a.HardGap<b.HardGap;
                 if(a.Gap!=b.Gap)return a.Gap<b.Gap;
                 if(a.NetScore!=b.NetScore)return a.NetScore>b.NetScore;
+                if(a.PriorityGain!=b.PriorityGain)return a.PriorityGain>b.PriorityGain;
                 if(a.Exams!=b.Exams)return a.Exams<b.Exams;
                 return a.RawScore>b.RawScore;
             }
@@ -182,33 +207,46 @@ public static class TeamOptimizer
     }
 
     // Exact grouped-knapsack DP per independent resource tier (tier 0..3 and elephant 4).
-    static int[] SolveTier(IReadOnlyList<int> memberIndices,MemberRequest[] members,CurvePoint[][] curves,int stock,string kind)
+    // P29-02: Supports 2-window cross-stage supply: StageOffset==0 members spend <= currentStock,
+    // StageOffset>0 members may additionally spend futureStock (u0 <= currentStock && u0 + u1 <= currentStock + futureStock).
+    static int[] SolveTier(IReadOnlyList<int> memberIndices,MemberRequest[] members,CurvePoint[][] curves,
+        int currentStock,int futureStock,string kind,CancellationToken token)
     {
         int n=memberIndices.Count;
-        int cap=Math.Min(stock,memberIndices.Sum(idx=>curves[idx][^1].Exams));
+        // Order stage-0 members first, stage-1+ members second so prefix DP enforces u0 <= currentStock exactly.
+        var order=new List<int>(n);
+        int stage0Count=0;
+        for(int i=0;i<n;i++)if(members[memberIndices[i]].StageOffset<=0){order.Add(i);stage0Count++;}
+        for(int i=0;i<n;i++)if(members[memberIndices[i]].StageOffset>0)order.Add(i);
+
+        int totalStock=currentStock+futureStock;
+        int cap=Math.Min(totalStock,memberIndices.Sum(idx=>curves[idx][^1].Exams));
         int examPenalty=kind=="balanced"?2:0;
 
         var dp=new Objective?[n+1,cap+1];
         var pick=new int[n+1,cap+1];
         dp[0,0]=Objective.Zero;
 
-        for(int i=0;i<n;i++)
+        for(int pos=0;pos<n;pos++)
         {
-            int mIdx=memberIndices[i];
+            token.ThrowIfCancellationRequested();
+            int origPos=order[pos];
+            int mIdx=memberIndices[origPos];
             bool prio=members[mIdx].Priority;
             var curve=curves[mIdx];
-            for(int used=0;used<=cap;used++)
+            int stepCap=pos<stage0Count?Math.Min(currentStock,cap):cap;
+            for(int used=0;used<=stepCap;used++)
             {
-                if(dp[i,used] is not Objective cur)continue;
+                if(dp[pos,used] is not Objective cur)continue;
                 for(int c=0;c<curve.Length;c++)
                 {
                     int nextUsed=used+curve[c].Exams;
-                    if(nextUsed>cap)break;
+                    if(nextUsed>stepCap)break;
                     var cand=cur.Add(curve[c],prio,examPenalty);
-                    if(dp[i+1,nextUsed] is not Objective exist||Objective.Better(cand,exist,kind))
+                    if(dp[pos+1,nextUsed] is not Objective exist||Objective.Better(cand,exist,kind))
                     {
-                        dp[i+1,nextUsed]=cand;
-                        pick[i+1,nextUsed]=c;
+                        dp[pos+1,nextUsed]=cand;
+                        pick[pos+1,nextUsed]=c;
                     }
                 }
             }
@@ -224,16 +262,18 @@ public static class TeamOptimizer
         }
         var chosen=new int[n];
         int rem=bestUsed;
-        for(int i=n-1;i>=0;i--)
+        for(int pos=n-1;pos>=0;pos--)
         {
-            int c=pick[i+1,rem];
-            chosen[i]=c;
-            rem-=curves[memberIndices[i]][c].Exams;
+            int c=pick[pos+1,rem];
+            token.ThrowIfCancellationRequested();
+            int origPos=order[pos];
+            chosen[origPos]=c;
+            rem-=curves[memberIndices[origPos]][c].Exams;
         }
         return chosen;
     }
 
-    static PlanSummary AssemblePlan(string kind,string title,Input input,CurvePoint[][] curves,int[] chosenIdx,bool anyLimited)
+    static PlanSummary AssemblePlan(string kind,string title,Input input,int[] futureSupply,CurvePoint[][] curves,int[] chosenIdx,bool anyLimited,CancellationToken token)
     {
         int mCount=input.Members.Length;
         int[] spentStock=new int[4];
@@ -245,8 +285,8 @@ public static class TeamOptimizer
             if(t is >=0 and <=3)spentStock[t]+=e;
             else if(t==4)spentElephant+=e;
         }
-        int[] remStock=Enumerable.Range(0,4).Select(t=>input.SharedStock[t]-spentStock[t]).ToArray();
-        int remEle=input.SharedElephant-spentElephant;
+        int[] remStock=Enumerable.Range(0,4).Select(t=>input.SharedStock[t]+futureSupply[t]-spentStock[t]).ToArray();
+        int remEle=input.SharedElephant+futureSupply[4]-spentElephant;
 
         var allocs=new MemberAllocation[mCount];
         int totalExams=0,totalHardGap=0,totalGap=0,totalScore=0,totalDelta=0;
@@ -259,12 +299,9 @@ public static class TeamOptimizer
             int delta=pt.Score-basePt.Score;
             totalExams+=pt.Exams;totalHardGap+=pt.HardGap;totalGap+=pt.Gap;totalScore+=pt.Score;totalDelta+=delta;
 
-            // Compute opportunity cost: how much extra delta teammates sharing this tier could gain
-            // if this member's allocated seals were returned to the shared pool.
             int oppCost=0;
             if(pt.Exams>0)
             {
-                int availExtra=(m.Tier==4?remEle:remStock[m.Tier])+pt.Exams;
                 int othersBase=0;
                 var others=new List<int>();
                 for(int j=0;j<mCount;j++)
@@ -275,8 +312,9 @@ public static class TeamOptimizer
                 }
                 if(others.Count>0)
                 {
-                    int otherStock=others.Sum(j=>curves[j][chosenIdx[j]].Exams)+availExtra;
-                    var alt=SolveTier(others,input.Members,curves,otherStock,"balanced");
+                    int curPool=m.Tier==4?input.SharedElephant:input.SharedStock[m.Tier];
+                    int futPool=futureSupply[m.Tier];
+                    var alt=SolveTier(others,input.Members,curves,curPool,futPool,"balanced",token);
                     int altScore=0;
                     for(int k=0;k<others.Count;k++)altScore+=curves[others[k]][alt[k]].Score;
                     oppCost=Math.Max(0,altScore-othersBase);
@@ -286,7 +324,7 @@ public static class TeamOptimizer
             string? unmet=null;
             if(pt.HardGap>0||pt.Gap>0)
             {
-                int tierStock=m.Tier==4?input.SharedElephant:input.SharedStock[m.Tier];
+                int tierStock=(m.Tier==4?input.SharedElephant:input.SharedStock[m.Tier])+(m.StageOffset>0?futureSupply[m.Tier]:0);
                 if(tierStock<m.MaxExams)unmet="当前档位共享证书不足";
                 else if(m.MaxExams<MaxExamCurvePerMember)unmet="受个人考试预算上限约束";
                 else unmet="范围内未达目标，请核对成长率、封顶或目标等级";
@@ -300,11 +338,14 @@ public static class TeamOptimizer
             totalExams,totalHardGap,totalGap,totalScore,totalDelta,anyLimited);
     }
 
-    public static Report Calculate(Input input)
+    public static Report Calculate(Input input,CancellationToken token=default)
     {
         if(input.SharedStock==null||input.SharedStock.Length!=4||input.SharedStock.Any(v=>v is <0 or >999)||
             input.SharedElephant is <0 or >999)
             throw new ArgumentException("共享库存数量异常");
+        int[] futureSupply=input.FutureSupply??[0,0,0,0,0];
+        if(futureSupply.Length!=5||futureSupply.Any(v=>v is <0 or >999))
+            throw new ArgumentException("预计未来补给数量异常");
         if(input.Members==null||input.Members.Length==0||input.Members.Length>30)
             throw new ArgumentException("请至少选择 1 名已定种队员参与分配");
 
@@ -313,11 +354,16 @@ public static class TeamOptimizer
         bool anyLimited=false;
         for(int i=0;i<n;i++)
         {
+            token.ThrowIfCancellationRequested();
             var m=input.Members[i];
+            if(input.Members.Take(i).Any(x=>x.ProfileId==m.ProfileId))
+                throw new ArgumentException("同一队员不能重复参与分配");
             if(m.Tier is <0 or >4)throw new ArgumentException("队员证书档位无效");
+            if(m.StageOffset is <0 or >1)throw new ArgumentException("队员补给阶段无效");
             if(m.Seed>=Space||m.Level is <1 or >=99)throw new ArgumentException($"队员「{m.Name}」未确认有效种子或已满级");
-            int tierStock=m.Tier==4?input.SharedElephant:input.SharedStock[m.Tier];
-            curves[i]=BuildCurve(m,tierStock);
+            int baseStock=m.Tier==4?input.SharedElephant:input.SharedStock[m.Tier];
+            int tierStock=baseStock+(m.StageOffset>0?futureSupply[m.Tier]:0);
+            curves[i]=BuildCurve(m,tierStock,token);
             if(curves[i].Any(c=>c.Limited))anyLimited=true;
         }
 
@@ -329,10 +375,10 @@ public static class TeamOptimizer
                 var group=Enumerable.Range(0,n).Where(i=>input.Members[i].Tier==tier).ToList();
                 if(group.Count==0)continue;
                 int stock=tier==4?input.SharedElephant:input.SharedStock[tier];
-                var res=SolveTier(group,input.Members,curves,stock,kind);
+                var res=SolveTier(group,input.Members,curves,stock,futureSupply[tier],kind,token);
                 for(int k=0;k<group.Count;k++)chosen[group[k]]=res[k];
             }
-            return AssemblePlan(kind,title,input,curves,chosen,anyLimited);
+            return AssemblePlan(kind,title,input,futureSupply,curves,chosen,anyLimited,token);
         }
 
         return new(

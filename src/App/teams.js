@@ -65,8 +65,18 @@ function effectiveElephant(profile=s){
  if(!profile)return 0;
  return isSharedActive(profile)?branchOf(profile).inventory.elephant:(profile.kit?.elephant||0)
 }
-function availableExams(profile=s){
+// The single-tier planners accept four ordinary slots. Project the special balance
+// only into a temporary calculation copy. Never persist it as ordinary stock.
+function routeLimits(profile=s){
  const lim=effectiveLimits(profile);
+ if(profile.goal?.resourceTier===4&&lim){
+  lim.stock=lim.stock?.slice()||[0,0,0,0];
+  lim.stock[lim.tier]=effectiveElephant(profile)
+ }
+ return lim
+}
+function availableExams(profile=s){
+ const lim=routeLimits(profile);
  const stock=lim?.stock?.[lim.tier];
  return Math.min(profile.tickets,stock??profile.tickets)
 }
@@ -100,12 +110,13 @@ function appendCheckpoint(cand,branch,profileId,reason,pinned=false){
   reason:String(reason||'检查点').slice(0,128),
   pinned:!!pinned,
   ledgerCount:branch.ledger.length,
-  inventory:clone(branch.inventory),
+  inventory:clone(branch.inventory),questLog:[...(branch.questLog||[])],
   profiles:snapProfiles
  };
  cand.checkpoints.push(cp);
  // Prune only oldest unpinned checkpoints for this branch beyond MAX_AUTO_CHECKPOINTS.
- const unpinned=cand.checkpoints.filter(c=>c.branchId===branch.id&&!c.pinned);
+ const sources=new Set(cand.branches.map(b=>b.sourceCheckpointId));
+ const unpinned=cand.checkpoints.filter(c=>c.branchId===branch.id&&!c.pinned&&!sources.has(c.id));
  if(unpinned.length>MAX_AUTO_CHECKPOINTS){
   const drop=new Set(unpinned.slice(0,unpinned.length-MAX_AUTO_CHECKPOINTS).map(c=>c.id));
   cand.checkpoints=cand.checkpoints.filter(c=>!drop.has(c.id))
@@ -120,20 +131,18 @@ async function commitArchive(mutator,reason,opts={}){
  el('app').inert=true;
  try{
   await writing.catch(()=>{});
-  const candidate=clone(archive);
+  const candidate=archiveCopy(archive);
   for(const x of candidate.files)x.unitKey=catalog.units[x.unit].portrait;
   const ok=mutator(candidate);
   if(ok===false)return false;
   for(const x of candidate.files)x.unitKey=catalog.units[x.unit].portrait;
-  const validated=validateArchive(candidate);
-  const bytes=JSON.stringify(validated).length;
-  if(bytes>SOFT_ARCHIVE_WARN_BYTES)toast('当前存档体积接近 8 MiB 上限，建议清理冗余分支或未标记检查点');
-  await rpc('save',{archive:validated,reason});
+  const validated=validateArchive(candidate,false,true);
+  await rpc('save',{archive:archivePayload(validated),reason});
   archive=validated;
   s=archive.files[archive.index];
   writing=Promise.resolve()
  }catch(e){
-  toast(e?.message&&e.message.startsWith('P9:')?e.message.slice(3):'进度未保存，本次操作未生效。请重试');
+  (opts.onError||toast)(e?.message&&e.message.startsWith('P9:')?e.message.slice(3):'进度未保存，本次操作未生效。请重试');
   return false
  }finally{
   el('app').inert=false;
@@ -213,6 +222,7 @@ function analyzeUndoConflict(){
  const txIdx=br.ledger.findIndex(e=>e.id===a.txId);
  if(txIdx<0)return {ok:false,reason:'未找到该步骤对应的共享库存流水，无法自动返还证书。'};
  const tx=br.ledger[txIdx];
+ if(!matchesSpend(s,a,tx))return {ok:false,reason:'支出与档案流水不符，无法自动返还。'};
  if(tx.undoneBy)return {ok:false,reason:'该步骤对应的库存交易已返还过，不能重复返还。'};
  const laterBlocker=br.ledger.slice(txIdx+1).find(e=>e.kind==='audit'||e.kind==='restore_branch');
  if(laterBlocker){
@@ -235,7 +245,7 @@ function restoreProfileFromStep(profile,a,br,shared){
   done:profile.done.slice(0,-1),
   current:a.current?clone(a.current):null,
   spare:a.spare?clone(a.spare):null,
-  swaps:a.swaps||0,
+  swaps:a.swaps||0,swapMode:a.swapMode??profile.swapMode,
   limits:a.limits?clone(a.limits):null,
   verified:a.verified??profile.verified,
   seed:a.seed,
@@ -295,7 +305,9 @@ function openUndoConflictModal(reason){
 function openP9Modal(title,bodyHtml){
  const d=el('p9Modal');
  el('p9ModalTitle').textContent=title;
+ el('p9ModalBody').onchange=null;
  el('p9ModalBody').innerHTML=bodyHtml;
+ d.classList.toggle('allocDialog',!!el('allocScroll'));d.scrollTop=0;
  if(!d.open)d.showModal()
 }
 function closeP9Modal(){const d=el('p9Modal');if(d?.open)d.close()}
@@ -515,7 +527,7 @@ function openCreateBranchModal(cpId=null){
    const newBranch={
     id:newBranchId,runId:parent.runId,name,kind,
     parentBranchId:parent.id,sourceCheckpointId:snap.id,createdAt:nowText(),
-    inventoryRev:0,inventory:newInv,ledger:[]
+    questLog:[...(snap.questLog||[])],inventoryRev:0,inventory:newInv,ledger:[]
    };
    cand.branches.push(newBranch);
    let firstId=null;
@@ -643,6 +655,40 @@ function memberMissing(x){
  if(!x.limits?.stats)m.push('缺面板');
  return m
 }
+function memberPlanHint(x,br){
+ const shared=isSharedActive(x);
+ if(x.goal){
+  const remWaits=x.goal.waits.slice(x.goal.index);
+  const remExams=total(remWaits);
+  const nextExIdx=remWaits.findIndex(w=>w>0);
+  let nextHint='';
+  if(nextExIdx===0)nextHint='本级需考 '+remWaits[0]+' 次';
+  else if(nextExIdx>0)nextHint='距下次考 '+nextExIdx+' 级';
+  else{
+   const gear=x.goal.training?.gear||x.goal.manual?.gear;
+   if(gear){
+    const curJ=current(x).job;
+    const swapIdx=gear.slice(x.goal.index).findIndex(g=>g.job!==curJ);
+    nextHint=swapIdx===0?'本级转职':swapIdx>0?'距转职 '+swapIdx+' 级':'剩 '+remWaits.length+' 级';
+   }else nextHint='剩 '+remWaits.length+' 级';
+  }
+  let shortage=0,stockNote='';
+  if(shared&&remExams>0){
+   const t=x.goal.resourceTier??(x.limits?.tier??0);
+   const have=t===4?br.inventory.elephant:(br.inventory.stock[t]??0);
+   if(remExams>have){
+    shortage=remExams-have;
+    stockNote='缺'+(t===4?'战象':tiers[t])+'证'+shortage;
+   }else stockNote='库存充足';
+  }
+  return {nextHint,shortage,stockNote};
+ }
+ if(x.timeline&&x.timeline.end>levelOf(x)){
+  const nextPt=(x.timeline.points||[]).find(p=>p.level>levelOf(x));
+  return {nextHint:nextPt?'距节点 Lv.'+nextPt.level+'('+(nextPt.level-levelOf(x))+'级)':'分阶段至 Lv.'+x.timeline.end,shortage:0,stockNote:''};
+ }
+ return {nextHint:'',shortage:0,stockNote:''};
+}
 function memberRouteLabel(x){
  if(x.goal?.training){
   const gap=memberGap(x);
@@ -746,15 +792,14 @@ function team(){
  const invCard=br.inventory.mode==='shared'
   ?'<section class="card p9Inv" id="inventoryCard"><div class="line"><h2>'+(br.kind==='trial'?'试算库存副本':'分支共享库存')+'</h2><span class="badge">'+(br.kind==='trial'?'试算隔离':'共享账本')+'</span></div>'+
    '<div class="p9StockGrid">'+tiers.map((t,i)=>'<div><small>'+t+'证</small><b>'+br.inventory.stock[i]+'</b></div>').join('')+'<div><small>战象证</small><b>'+br.inventory.elephant+'</b></div></div>'+
-   '<p class="hint">本分支已确认支出 '+spent.total+' 张（'+spent.ops+' 笔交易）· 预览与试算不扣库存。</p>'+
    '<div class="grid two"><button class="secondary" id="auditStockBtn" onclick="openAuditInventory()">盘点库存</button><button class="primary" id="openTeamAllocBtn" onclick="openTeamAllocate()">全队资源分配</button></div>'+
-   '<details id="ledgerDetails"><summary>查看库存流水记录（'+br.ledger.length+'）</summary>'+
+   '<details id="ledgerDetails"><summary>已支出 '+spent.total+' 张 · 查看流水（'+br.ledger.length+'）</summary>'+
    (br.ledger.length?br.ledger.slice().reverse().slice(0,30).map(tx=>{
     const item=tx.tier>=0?tierLabels[tx.tier]+' '+(tx.delta>0?'+':'')+tx.delta:'盘点/变更';
     return '<div class="row"><div class="grow"><b>'+txt(ledgerKindNames[tx.kind]||tx.kind)+'</b> · '+txt(tx.profileName)+'<small>'+txt(tx.when)+' · '+txt(tx.note)+(tx.undoneBy?' · 已撤回':'')+'</small></div><em>'+txt(item)+'</em></div>'
    }).join(''):'<p class="hint">暂无库存流水</p>')+'</details></section>'
   :'<section class="card p9Inv" id="inventoryCard"><div class="line"><h2>分支库存</h2><span class="badge">独立库存（兼容旧档）</span></div>'+
-   '<p class="hint">当前各角色档案沿用各自独立库存，不会自动累加。如需全队共用四阶证书与战象证，请按游戏当前背包实数启用共享库存。</p>'+
+   '<small>全队共用证书时，按游戏背包实数启用。</small>'+
    (br.kind==='official'?'<button class="secondary cta" id="enableSharedBtn" onclick="openEnableShared()">启用共享库存</button>':'')+'</section>';
  const filterBar='<div class="p9Filters" role="group" aria-label="队伍筛选">'+[
   ['all','全部 '+allMembers.length],
@@ -764,6 +809,15 @@ function team(){
   ['missing','缺资料'],
   ['trial','试算档']
  ].map(([k,label])=>'<button type="button" data-tf="'+k+'" aria-pressed="'+(teamFilter===k)+'" onclick="setTeamFilter(\''+k+'\')">'+label+'</button>').join('')+'</div>';
+ const hintsMap=new Map(allMembers.map(x=>[x.id,memberPlanHint(x,br)]));
+ const activeCnt=allMembers.filter(x=>!!x.goal).length;
+ const reviewCnt=allMembers.filter(x=>x.seed==null||!x.verified).length;
+ const shortCnt=allMembers.filter(x=>hintsMap.get(x.id).shortage>0).length;
+ const summaryStrip='<div class="teamSummaryStrip" id="teamSummaryBar">'+
+  '<button type="button" class="tsPill" onclick="setTeamFilter(\'active\')">活跃路线 <b>'+activeCnt+'</b></button>'+
+  '<button type="button" class="tsPill'+(reviewCnt?' warn':'')+'" onclick="setTeamFilter(\'unverified\')">待核对 <b>'+reviewCnt+'</b></button>'+
+  '<button type="button" class="tsPill'+(shortCnt?' alert':' ok')+'" onclick="setTeamFilter(\'active\')">'+(shortCnt?'⚠ 缺证预警 <b>'+shortCnt+'</b>':'✓ 库存覆盖')+'</button>'+
+ '</div>';
  const batchBar=teamBatchMode
   ?'<div class="batchBar"><div class="line"><b>已选 '+teamBatchIds.size+' / 最多可删 '+(allMembers.length-1)+' 份</b><button type="button" class="text" onclick="toggleTeamBatchMode(false)">取消</button></div>'+
    '<div class="p9Filters" style="margin:6px 0 0"><button type="button" id="batchSelTrials" onclick="selectBatchTrials()">全选试算档</button><button type="button" id="batchSelAll" onclick="selectBatchFiltered()">全选当前（留1份）</button><button type="button" onclick="teamBatchIds.clear();render()">清空</button></div></div>'
@@ -773,31 +827,33 @@ function team(){
   const selected=x.id===s.id;
   const checked=teamBatchMode&&teamBatchIds.has(x.id);
   const miss=memberMissing(x);
-  const tags=(x.trial?'<i class="p9Tag trial">试算</i>':'<i class="p9Tag official">正式</i>')+(x.demo?'<i class="p9Tag">示例</i>':'');
+  const hint=hintsMap.get(x.id)||{nextHint:'',shortage:0,stockNote:''};
+  const tags=(x.trial?'<i class="p9Tag trial">试算</i>':'<i class="p9Tag official">正式</i>')+(x.demo?'<i class="p9Tag">示例</i>':'')+
+   (hint.shortage?'<i class="p9Tag warn">⚠ '+txt(hint.stockNote)+'</i>':hint.stockNote?'<i class="p9Tag ok">✓ 够证</i>':'');
   const clickFn=teamBatchMode?'toggleBatchProfile(\''+txt(x.id)+'\')':'pick('+idx+')';
+  const statusExtra=[hint.nextHint,miss.length?miss.join('/'):''].filter(Boolean).join(' · ');
   return '<button class="member'+(checked?' batchChecked':'')+'" data-profile="'+idx+'" data-pid="'+txt(x.id)+'" aria-pressed="'+(teamBatchMode?checked:selected)+'" onclick="'+clickFn+'">'+
-   avatar(x.unit,true)+'<b>'+txt(who(x))+'</b><small class="p9Tags">'+tags+'</small>'+
-   '<small>Lv.'+levelOf(x)+' · '+txt(catalog.jobs[current(x).job].name)+'</small>'+
-   '<small>'+txt(memberRouteLabel(x))+'</small>'+
-   '<small>可考 '+availableExams(x)+' 次'+(miss.length?' · '+miss.join('/'):'')+'</small>'+
-   '<span>'+(teamBatchMode?(checked?'✓ 已选':'点选'):(selected?'当前':'打开'))+'</span></button>'
+   avatar(x.unit,true)+'<div class="memberInfo"><div class="memberName"><b>'+txt(who(x))+'</b><small class="p9Tags">'+tags+'</small></div>'+
+   '<small>Lv.'+levelOf(x)+' · '+txt(catalog.jobs[current(x).job].name)+' · 可考 '+availableExams(x)+' 次</small>'+
+   '<small class="memberStatus '+(hint.shortage||miss.length||x.seed!=null&&!x.verified?'needsReview':x.goal?'onRoute':'')+'">'+txt(memberRouteLabel(x))+(statusExtra?' · '+txt(statusExtra):'')+'</small></div>'+
+   '<span class="memberAction">'+(teamBatchMode?(checked?'✓ 已选':'点选'):(selected?'当前':x.goal?'查看路线':x.seed!=null?'查看下一步':'继续记录'))+'</span></button>'
  }).join('')||'<p class="hint" style="grid-column:1/-1;text-align:center">当前筛选下没有档案</p>';
- return '<section class="card p9Bar"><div class="line"><h2>周目与存档分支</h2><span class="badge">'+(br.kind==='trial'?'试算分支':'正式分支')+'</span></div>'+
+ return '<section class="card p9Bar"><details id="branchTools" '+(br.kind==='trial'?'open':'')+'><summary>'+txt(run.name)+' · '+txt(br.name)+'　'+(br.kind==='trial'?'试算':'正式')+' ▾</summary>'+
   (br.kind==='trial'?'<div class="note">当前为试算分支，所有消耗均独立计算，不影响正式分支库存。<button class="text" id="promoteTrialBtn" onclick="openPromoteTrialBranch()">转为正式执行 ›</button></div>':'')+
   '<div class="grid two"><label>当前周目<select id="runSelect" onchange="switchRun(this.value)">'+runOpts+'</select></label>'+
   '<label>存档分支<select id="branchSelect" onchange="switchBranch(this.value)">'+brOpts+'</select></label></div>'+
   (parentBr?'<small class="hint">分叉自「'+txt(parentBr.name)+'」'+(br.sourceCheckpointId?' · 来自检查点':'')+'</small>':'')+
-  '<div class="grid two" style="margin-top:8px"><button class="secondary" id="newRunBtn" onclick="openNewRun()">＋ 新周目</button><button class="secondary" id="newBranchBtn" onclick="openCreateBranchModal()">＋ 另建分支</button></div></section>'+
+  '<div class="grid two" style="margin-top:8px"><button class="secondary" id="newRunBtn" onclick="openNewRun()">＋ 新周目</button><button class="secondary" id="newBranchBtn" onclick="openCreateBranchModal()">＋ 另建分支</button></div></details></section>'+
   invCard+
   '<section class="card team"><div class="line"><h2>我的队伍 <small>'+allMembers.length+' 份档案</small></h2><div style="display:flex;gap:8px;align-items:center">'+(allMembers.length>1?'<button class="text" id="batchDeleteToggle" onclick="toggleTeamBatchMode()">'+(teamBatchMode?'完成':'批量删除')+'</button>':'')+'<button class="text" onclick="create()">＋ 新建</button></div></div>'+
-  filterBar+batchBar+
+  summaryStrip+filterBar+batchBar+
   '<div class="grid squad">'+memberCards+'</div>'+
   (teamBatchMode
    ?'<button class="primary cta" id="batchDeleteConfirm" '+(teamBatchIds.size?'':'disabled')+' onclick="confirmBatchDelete()">删除已选（'+teamBatchIds.size+' 份）</button>'
    :'<div class="grid two" style="margin-top:10px"><button class="secondary" onclick="setup()">当前档案设置</button><button class="secondary" id="cloneProfileBtn" onclick="openCloneProfile()">复制当前档案</button></div>'+(allMembers.length>1?'<button class="text cta" onclick="removeProfile()">删除当前档案</button>':''))+
   '</section>'+
   '<section class="card" id="checkpointsCard"><div class="line"><h2>检查点与回溯 <small>'+cps.length+' 个</small></h2><button class="text" id="pinCpBtn" onclick="openPinCheckpoint()">＋ 标记关键节点</button></div>'+
-  '<p class="hint">已确认操作自动留档（每分支保留最多 '+MAX_AUTO_CHECKPOINTS+' 个自动点，关键标记长期保留），可随时另建分支或整队恢复。</p>'+
+  '<p class="hint">已确认操作自动留档（每分支保留最多 '+MAX_AUTO_CHECKPOINTS+' 个普通自动点，关键标记和分支来源长期保留），可随时另建分支或整队恢复。</p>'+
   (cps.length?cps.slice().reverse().slice(0,25).map(cp=>'<div class="row"><div class="grow"><b>'+(cp.pinned?'★ ':'')+txt(cp.reason)+'</b><small>'+txt(cp.when)+' · '+cp.profiles.length+' 人</small></div>'+
    '<button class="text" data-cp-branch="'+txt(cp.id)+'" onclick="openCreateBranchModal(this.dataset.cpBranch)">另建分支</button>'+
    '<button class="text" data-cp-restore="'+txt(cp.id)+'" onclick="openRestoreCheckpoint(this.dataset.cpRestore)">恢复</button></div>').join(''):'<p class="hint">确认操作或手动标记后将显示在这里</p>')+

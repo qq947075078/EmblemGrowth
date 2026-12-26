@@ -13,7 +13,7 @@ internal sealed class ArchiveStore
         "data TEXT NOT NULL)";
 
     private const string ReadCurrentSql = "SELECT data FROM saves WHERE id=1";
-    private const string InsertHistorySql = "INSERT INTO save_history(\"when\",reason,data) VALUES(?,?,?)";
+    private const string InsertHistorySql = "INSERT INTO save_history(\"when\",reason,data) SELECT ?,?,data FROM saves WHERE id=1";
     private const string ReplaceCurrentSql = "INSERT OR REPLACE INTO saves(id,data) VALUES(1,?)";
     private const string PruneHistorySql =
         "DELETE FROM save_history WHERE id NOT IN " +
@@ -51,21 +51,20 @@ internal sealed class ArchiveStore
             db.BeginTransaction();
             try
             {
-                var previous = ReadCurrent();
-                if (string.Equals(previous, json, StringComparison.Ordinal))
+                // Compare and snapshot in SQLite. Never copy the old JSON through a
+                // CursorWindow or round-trip it through managed memory during a write.
+                using var same = db.CompileStatement("SELECT EXISTS(SELECT 1 FROM saves WHERE id=1 AND data=?)")!;
+                same.BindString(1,json);
+                if (same.SimpleQueryForLong() != 0)
                 {
                     db.SetTransactionSuccessful();
                     return;
                 }
 
-                if (previous is not null)
-                {
-                    var when = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-                    using var whenArg = new Java.Lang.String(when);
-                    using var reasonArg = new Java.Lang.String(reason);
-                    using var dataArg = new Java.Lang.String(previous);
-                    db.ExecSQL(InsertHistorySql, new Java.Lang.Object[] { whenArg, reasonArg, dataArg });
-                }
+                var when = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                using var whenArg = new Java.Lang.String(when);
+                using var reasonArg = new Java.Lang.String(reason);
+                db.ExecSQL(InsertHistorySql, new Java.Lang.Object[] { whenArg, reasonArg });
 
                 using (var jsonArg = new Java.Lang.String(json))
                 {

@@ -81,7 +81,7 @@ public static class ScreenshotRecognizer
         int UnitConfidence,
         int? LevelBefore,
         int LevelConfidence,
-        GlyphCell[]? GainCells,
+        GlyphCell?[]? GainCells,
         int[]? ExplicitGains=null,
         int[]? ExplicitConfidences=null,
         int[]? Panel=null,
@@ -177,9 +177,9 @@ public static class ScreenshotRecognizer
     }
 
     // Recognize a single stat-gain cell: returns (-1=unknown, 0, 1, or 2) and confidence 0..100.
-    public static (int Gain,int Confidence) RecognizeGainCell(GlyphCell cell,int threshold=DefaultConfidenceThreshold)
+    public static (int Gain,int Confidence) RecognizeGainCell(GlyphCell? cell,int threshold=DefaultConfidenceThreshold)
     {
-        if(cell==null||cell.Width<=0||cell.Height<=0||cell.Mask==null||cell.Mask.Length<cell.Width*cell.Height)
+        if(cell==null||cell.Width<=0||cell.Height<=0||cell.Mask==null||cell.Mask.Length<(long)cell.Width*cell.Height)
             return (-1,0);
         int rawActive=0;
         for(int i=0;i<cell.Width*cell.Height;i++)if(cell.Mask[i]>0)rawActive++;
@@ -212,7 +212,7 @@ public static class ScreenshotRecognizer
             for(int x=sp.X0;x<=sp.X1;x++)if(cleanedCell.Mask[y*cleanedCell.Width+x]>0)cnt++;
             return cnt>=3;
         }).ToList();
-        if(spans.Count==0)return (0,92);
+        if(spans.Count==0)return (-1,0);
 
         (int X0,int X1) digitSpan=spans[^1];
         bool hasPlus=false;
@@ -224,6 +224,37 @@ public static class ScreenshotRecognizer
         }
         var sub=ExtractSubmask(cleanedCell,digitSpan.X0,digitSpan.X1);
         var (glyph,conf)=MatchGlyph(sub.W,sub.H,sub.M);
+        // A single attached speck can stretch the bounding box during resampling.
+        // Only retry a rejected +digit. Require a strong match after removing one
+        // boundary pixel, and reject competing readings.
+        if(hasPlus&&conf+12<threshold&&sub.W>=4&&sub.H>=7)
+        {
+            int top=Array.FindIndex(sub.M,x=>x!=0)/sub.W;
+            int bottom=Array.FindLastIndex(sub.M,x=>x!=0)/sub.W;
+            Span<int> edges=stackalloc int[4];
+            Span<int> counts=stackalloc int[4];
+            counts.Clear();
+            for(int i=0;i<sub.M.Length;i++){
+                if(sub.M[i]==0)continue;
+                int x=i%sub.W,y=i/sub.W;
+                if(x==0){edges[0]=i;counts[0]++;}
+                if(x==sub.W-1){edges[1]=i;counts[1]++;}
+                if(y==top){edges[2]=i;counts[2]++;}
+                if(y==bottom){edges[3]=i;counts[3]++;}
+            }
+            char candidate='?';
+            for(int side=0;side<4;side++){
+                if(counts[side]!=1)continue;
+                int i=edges[side],old=sub.M[i];
+                sub.M[i]=0;
+                var (digit,quality)=MatchGlyph(sub.W,sub.H,sub.M);
+                sub.M[i]=old;
+                if(quality<85)continue;
+                if(digit is not ('1' or '2')||candidate!='?'&&candidate!=digit)return (-1,0);
+                candidate=digit;
+            }
+            if(candidate!='?'&&candidate==glyph&&threshold<=80)return (candidate-'0',80);
+        }
         if(hasPlus)conf=Math.Min(100,conf+12);
         if(glyph is '1' or '2' or '0')
         {
@@ -356,5 +387,136 @@ public static class ScreenshotRecognizer
         if(lowCells>0)batchWarnings.Add($"共 {lowCells} 项为低置信度/未知，请人工确认");
 
         return new(ordered.ToArray(),missingLevels.ToArray(),dupCount,mixedCount,lowCells,batchWarnings.ToArray());
+    }
+
+    // P29-01: Offline Character Status Panel OCR (current 9 stats + optional 9 stat caps).
+    // Never backfills unknown/low-confidence numbers from RNG predictions.
+    public record StatusPanelInput(
+        string FileName,
+        int ImageWidth,
+        int ImageHeight,
+        GlyphCell?[]? StatCells=null,
+        GlyphCell?[]? CapCells=null,
+        int[]? ExplicitStats=null,
+        int[]? ExplicitStatConfidences=null,
+        int[]? ExplicitCaps=null,
+        int[]? ExplicitCapConfidences=null,
+        int ConfidenceThreshold=DefaultConfidenceThreshold);
+
+    public record StatusPanelReport(
+        string FileName,
+        int[] Stats,
+        int[] StatConfidences,
+        int[]? Caps,
+        int[]? CapConfidences,
+        string[] Warnings,
+        int LowConfidenceCount);
+
+    public static (int Value,int Confidence) RecognizeNumberCell(GlyphCell? cell,int threshold=DefaultConfidenceThreshold)
+    {
+        if(cell==null||cell.Width<=0||cell.Height<=0||cell.Mask==null||cell.Mask.Length<(long)cell.Width*cell.Height)
+            return (-1,0);
+        int rawActive=0;
+        for(int i=0;i<cell.Width*cell.Height;i++)if(cell.Mask[i]>0)rawActive++;
+        double rawDensity=(double)rawActive/(cell.Width*cell.Height);
+        if(rawDensity>0.72)return (-1,20);
+        var clean=Despeckle(cell.Width,cell.Height,cell.Mask);
+        var cleanedCell=cell with {Mask=clean};
+
+        var spans=new List<(int X0,int X1)>();
+        int start=-1;
+        for(int x=0;x<cleanedCell.Width;x++)
+        {
+            bool has=false;
+            for(int y=0;y<cleanedCell.Height;y++)if(cleanedCell.Mask[y*cleanedCell.Width+x]>0){has=true;break;}
+            if(has&&start<0)start=x;
+            else if(!has&&start>=0){spans.Add((start,x-1));start=-1;}
+        }
+        if(start>=0)spans.Add((start,cleanedCell.Width-1));
+        spans=spans.Where(sp=>{
+            int cnt=0;
+            for(int y=0;y<cleanedCell.Height;y++)
+            for(int x=sp.X0;x<=sp.X1;x++)if(cleanedCell.Mask[y*cleanedCell.Width+x]>0)cnt++;
+            return cnt>=3;
+        }).ToList();
+        if(spans.Count==0||spans.Count>3)return (-1,0);
+
+        int value=0,minConf=100;
+        foreach(var sp in spans)
+        {
+            var sub=ExtractSubmask(cleanedCell,sp.X0,sp.X1);
+            var (glyph,conf)=MatchGlyph(sub.W,sub.H,sub.M);
+            if(glyph is <'0' or >'9'||conf<threshold)
+                return (-1,Math.Min(conf,threshold-1));
+            value=value*10+(glyph-'0');
+            if(conf<minConf)minConf=conf;
+        }
+        if(value>999)return (-1,0);
+        return (value,minConf);
+    }
+
+    public static StatusPanelReport AnalyzeStatusPanel(StatusPanelInput input)
+    {
+        if(input==null)throw new ArgumentException("缺少角色状态面板截图数据");
+        int threshold=Math.Clamp(input.ConfidenceThreshold,40,95);
+        var stats=new int[9];
+        var statConfs=new int[9];
+        if(input.ExplicitStats!=null&&input.ExplicitStats.Length==9)
+        {
+            for(int i=0;i<9;i++)
+            {
+                int c=input.ExplicitStatConfidences!=null&&input.ExplicitStatConfidences.Length==9
+                    ?Math.Clamp(input.ExplicitStatConfidences[i],0,100):100;
+                statConfs[i]=c;
+                stats[i]=c<threshold||input.ExplicitStats[i]<0||input.ExplicitStats[i]>999?-1:input.ExplicitStats[i];
+            }
+        }
+        else if(input.StatCells!=null&&input.StatCells.Length==9)
+        {
+            for(int i=0;i<9;i++)
+            {
+                var (v,c)=RecognizeNumberCell(input.StatCells[i],threshold);
+                stats[i]=v;statConfs[i]=c;
+            }
+        }
+        else
+        {
+            for(int i=0;i<9;i++){stats[i]=-1;statConfs[i]=0;}
+        }
+
+        int[]? caps=null;
+        int[]? capConfs=null;
+        if(input.ExplicitCaps!=null&&input.ExplicitCaps.Length==9)
+        {
+            caps=new int[9];capConfs=new int[9];
+            for(int i=0;i<9;i++)
+            {
+                int c=input.ExplicitCapConfidences!=null&&input.ExplicitCapConfidences.Length==9
+                    ?Math.Clamp(input.ExplicitCapConfidences[i],0,100):100;
+                capConfs[i]=c;
+                caps[i]=c<threshold||input.ExplicitCaps[i]<1||input.ExplicitCaps[i]>999?-1:input.ExplicitCaps[i];
+            }
+        }
+        else if(input.CapCells!=null&&input.CapCells.Length==9)
+        {
+            caps=new int[9];capConfs=new int[9];
+            for(int i=0;i<9;i++)
+            {
+                var (v,c)=RecognizeNumberCell(input.CapCells[i],threshold);
+                caps[i]=v>=1?v:-1;capConfs[i]=v>=1?c:Math.Min(c,threshold-1);
+            }
+        }
+
+        var warnings=new List<string>();
+        int lowCount=0;
+        for(int i=0;i<9;i++)
+        {
+            if(stats[i]<0||statConfs[i]<threshold)lowCount++;
+            if(caps!=null&&(caps[i]<1||capConfs![i]<threshold))lowCount++;
+            if(caps!=null&&stats[i]>=0&&caps[i]>=1&&stats[i]>caps[i])
+                warnings.Add($"第 {i+1} 项当前值（{stats[i]}）大于上限（{caps[i]}），请人工核对");
+        }
+        if(lowCount>0)warnings.Add($"有 {lowCount} 处面板数字置信度不足或无法识别，已标为未知，请核对后写入");
+        return new(input.FileName??"",stats,statConfs,caps,capConfs,warnings.ToArray(),lowCount);
     }
 }

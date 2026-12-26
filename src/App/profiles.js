@@ -1,5 +1,5 @@
 'use strict';
-function about(){return '<div class="card"><h3>纹章助手　1.2.9</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
+function about(){return '<div class="card"><h3>纹章助手　1.20.0</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
 function computePanelFromBase(profile,position){
  if(!profile?.baseStats||profile.baseStats.length!==9)return null;
  const out=profile.baseStats.slice();
@@ -43,7 +43,7 @@ function setup(add=false,focusSection=''){
  if(focusSection==='baseStats')setTimeout(()=>el('baseStatsBox')?.scrollIntoView({block:'center'}),40);
  function bindAnimals(){
   const u=catalog.units[+el('unit').value];let j=el('job');
-  if(catalog.jobs[+j.value].femaleOnly&&!u.female){j.value='0';draft.animal='';draft.bond=0}
+  if(jobLock(catalog.jobs[+j.value],u)){j.value='0';draft.animal='';draft.bond=0}
   el('jobLabel').innerHTML=jobCaption(+j.value);
   el('mount').innerHTML=mountFields(+j.value,draft.animal,draft.bond,false);
   syncMount(false);
@@ -87,4 +87,27 @@ function setup(add=false,focusSection=''){
     }
     if(!add&&changed&&(s.rows.length||s.seed!=null))ask('更改成长条件','将清除当前档案的原有记录、种子和进度。若要保留，请取消并新建档案。',commit);else commit()
  }
+}
+
+function quickProfiles(){
+ if(busy||savingAction||restoreBusy)return toast('请等待当前操作完成');
+ if(branchProfiles(archive.activeBranchId).length<2)return go(3);
+ openP9Modal('切换档案','<label>当前分支 · '+txt(currentBranch().name)+'<input type="search" id="quickQuery" placeholder="按昵称、角色或职业查找" oninput="filterProfiles()"></label><div id="quickRows"></div><button class="secondary cta" onclick="closeP9Modal();go(3)">管理队伍与分支</button>');
+ filterProfiles()
+}
+function filterProfiles(){
+ const q=el('quickQuery').value.trim().toLowerCase();
+ const rank=x=>x===s?-1:x.goal?0:1+((archive.recent||[]).indexOf(x.unitKey)<0?99:archive.recent.indexOf(x.unitKey));
+ el('quickRows').innerHTML=branchProfiles(archive.activeBranchId).filter(x=>[who(x),unitName(x.unit),description(current(x))].join(' ').toLowerCase().includes(q))
+ .sort((a,b)=>rank(a)-rank(b)).map(x=>'<button class="quickRow" aria-current="'+(x===s)+'" data-index="'+archive.files.indexOf(x)+'" onclick="quickPick(+this.dataset.index)">'+avatar(x.unit,true)+'<span><b>'+txt(who(x))+' · Lv.'+levelOf(x)+'</b><small>'+txt(description(current(x)))+' · '+txt(memberRouteLabel(x))+'</small></span><em>'+(x===s?'当前':x.trial?'试算':'›')+'</em></button>').join('')||'<p class="hint">当前分支没有匹配的角色</p>'
+}
+async function quickPick(i){
+ const f=archive.files[i];if(!f||f.branchId!==s.branchId||savingAction)return;
+ if(f===s)return closeP9Modal();
+ const ok=await commitArchive(a=>{
+  if(a.files[i]?.id!==f.id)return false;
+  a.index=i;a.activeProfileId=f.id;
+  a.recent=[f.unitKey,...(a.recent||[]).filter(k=>k!==f.unitKey)].slice(0,12)
+ },'快速切换档案前',{stay:true,onError:msg=>{el('quickRows').insertAdjacentHTML('afterbegin','<p class="note">'+txt(msg)+'</p>')}});
+ if(ok){closeP9Modal();discard();planned=null;teamBatchMode=false;teamBatchIds.clear();go(4)}
 }

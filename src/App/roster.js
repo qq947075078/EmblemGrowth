@@ -139,7 +139,25 @@ function unitName(index){
   return unit && unit.name ? String(unit.name) : '未知角色';
 }
 
+function vectorCrestSvg(index){
+  const initial = rosterEscape(Array.from(unitName(index))[0] || '纹');
+  const palettes = [
+    ['#1b4d46','#d8b468'],['#233c5a','#e2c179'],['#4d2a37','#e6be82'],
+    ['#2b4a33','#d9c074'],['#3c3357','#dfc284'],['#4b3b24','#e8c97d']
+  ];
+  const [bg,gold] = palettes[Math.abs(index|0) % palettes.length];
+  return '<svg class="crestSvg" viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">' +
+    '<rect width="48" height="48" fill="'+bg+'"/>' +
+    '<path d="M24 5L39 11V24C39 33 32 39 24 43C16 39 9 33 9 24V11Z" fill="none" stroke="'+gold+'" stroke-width="2" opacity=".9"/>' +
+    '<path d="M24 9L34 13.5V23.5C34 30 29.5 34.8 24 38C18.5 34.8 14 30 14 23.5V13.5Z" fill="'+gold+'" opacity=".16"/>' +
+    '<text x="24" y="29" text-anchor="middle" fill="#fff6dd" font-size="17" font-weight="700" font-family="Georgia,system-ui,sans-serif">'+initial+'</text>' +
+  '</svg>';
+}
+
 function avatar(index,lazy=false){
+  if(typeof prefs !== 'undefined' && prefs && prefs.vectorAvatar){
+    return '<span aria-hidden="true" class="face faceCrest">' + vectorCrestSvg(index) + '</span>';
+  }
   const unit = rosterUnits()[index];
   const portrait = unit && unit.portrait;
   const src = typeof portrait === 'string' && /^U\d{3}$/.test(portrait) ? 'portraits/' + portrait + '.png' : '';

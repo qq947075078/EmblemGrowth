@@ -8,18 +8,23 @@ public static class WorkshopApi
     public static object Catalog(string license){
         var data=GrowthRateMasterData.Default;
         return new {
+            quests=ProgressRules.Quests,
             units=data.UnitRoster.Select(u=>{
                 var display=UnitDisplay.Get(u.Id);
                 return new {display.Name,portrait=display.Key,footOnly=OutfitPlanner.FootOnly(u),u.HasPrePartThreeGuarantee,female=u.Gender==UnitGender.Female};
             }),
             jobs=data.ClassRoster.Select(j=>new {
-                name=JobDisplay.Name(j.Id),certificate=OutfitPlanner.Certificate(j),tier=JobDisplay.Tier(j),j.FemaleOnly,
+                code=j.Id,icon=JobDisplay.Icon(j.Id),gate=ProgressRules.Rule(j.Id),name=JobDisplay.Name(j.Id),certificate=OutfitPlanner.Certificate(j),tier=JobDisplay.Tier(j),j.FemaleOnly,
                 mountType=JobDisplay.Category(j.AllowedAnimalType),
                 animals=data.GetAnimalsFor(j).Select(a=>new {name=JobDisplay.Mount(a.Id),a.Id})
             }),
             license
         };
     }
+    public static object Timeline(JsonElement p,CancellationToken token=default)=>TimelinePlanner.Calculate(
+        p.Deserialize<TimelinePlanner.Request>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!,token);
+    public static object SyncProgress(JsonElement p)=>ProgressRecovery.Find(
+        p.Deserialize<ProgressRecovery.Request>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
     public static object Setup(JsonElement p){
         var d=GrowthRateMasterData.Default;
         var unit=d.UnitRoster[p.GetProperty("unit").GetInt32()];
@@ -27,6 +32,8 @@ public static class WorkshopApi
         var id=p.GetProperty("animal").GetString();
         if(!job.IsAvailableTo(unit))
             throw new ArgumentException($"{JobDisplay.Name(job.Id)}仅限女性角色选择");
+        if(OutfitPlanner.FootOnly(unit)&&job.AllowedAnimalType!=null)
+            throw new ArgumentException("该角色仅支持步行职业");
         if(!string.IsNullOrEmpty(id) && (!d.Animals.TryGetValue(id,out var mount) || !job.CanDeploy(mount)))
             throw new ArgumentException($"{JobDisplay.Name(job.Id)}无法配备该坐骑，请重新选择");
         var setup=new UnitGrowthSetup(unit.Id,job.Id,string.IsNullOrEmpty(id)?null:new AssignedAnimal(id,p.GetProperty("bond").GetInt32()),
@@ -39,10 +46,10 @@ public static class WorkshopApi
         p.GetProperty("rows").Deserialize<int[][]>()!,
         p.GetProperty("floor").GetByte());
 
-    public static object Training(JsonElement p)
+    public static object Training(JsonElement p,CancellationToken token=default)
     {
         var input=p.Deserialize<TrainingPlanner.Input>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        return input.Route==null?TrainingPlanner.Calculate(input):TrainingPlanner.Replay(input);
+        return input.Route==null?TrainingPlanner.Calculate(input,token):TrainingPlanner.Replay(input);
     }
 
     public static object Manual(JsonElement p)=>ManualPlanner.Simulate(
@@ -51,8 +58,11 @@ public static class WorkshopApi
     public static object OcrBatch(JsonElement p)=>ScreenshotRecognizer.AnalyzeBatch(
         p.Deserialize<ScreenshotRecognizer.BatchInput>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
 
-    public static object TeamOptimize(JsonElement p)=>TeamOptimizer.Calculate(
-        p.Deserialize<TeamOptimizer.Input>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+    public static object OcrStatus(JsonElement p)=>ScreenshotRecognizer.AnalyzeStatusPanel(
+        p.Deserialize<ScreenshotRecognizer.StatusPanelInput>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+
+    public static object TeamOptimize(JsonElement p,CancellationToken token=default)=>TeamOptimizer.Calculate(
+        p.Deserialize<TeamOptimizer.Input>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!,token);
 
     public static object Outfits(JsonElement p)=>OutfitPlanner.Calculate(
         p.Deserialize<OutfitPlanner.Input>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
@@ -63,7 +73,7 @@ public static class WorkshopApi
         return input.Waits==null?GoalPlanner.Calculate(input):GoalPlanner.Replay(input);
     }
 
-    public static object Routes(JsonElement p)
+    public static object Routes(JsonElement p,CancellationToken token=default)
     {
         uint seed=p.GetProperty("seed").GetUInt32();
         int[] rates=p.GetProperty("rates").Deserialize<int[]>()!;
@@ -81,67 +91,85 @@ public static class WorkshopApi
         if(p.TryGetProperty("swapMode",out var smEl) && smEl.ValueKind==JsonValueKind.String)
         {
             var mode=smEl.GetString();
-            if(mode is "kit" or "all")
+            if(mode is "kit" or "all" or "free")
             {
                 var web=new JsonSerializerOptions(JsonSerializerDefaults.Web);
                 int unitIdx=p.GetProperty("unit").GetInt32();
                 int level=p.TryGetProperty("level",out var lvEl)?lvEl.GetInt32():1;
-                var curCfg=p.GetProperty("current").Deserialize<OutfitPlanner.Config>(web)!;
+                var curCfg=p.GetProperty("current").Deserialize<OutfitPlanner.Config>(web)??throw new ArgumentException("缺少当前职业配置");
                 var kit=p.TryGetProperty("kit",out var kitEl) && kitEl.ValueKind==JsonValueKind.Object
                     ?kitEl.Deserialize<OutfitPlanner.Kit>(web):null;
-                var pool=BuildPlanPool(unitIdx,level,curCfg,kit,mode=="all");
-                var report=PanelPlanner.CalculateMulti(seed,pool.Select(c=>c.Rates).ToArray(),floor,levels,tickets,weights,swaps,limits);
-                return new {report.Route,report.Baseline,report.Limited,report.Budget,pool};
+                if(unitIdx<0||unitIdx>=GrowthRateMasterData.Default.UnitRoster.Length||level<1||level>=99||
+                    levels<1||levels>99-level||kit?.Stage is <0 or >5)
+                    throw new ArgumentException("请检查角色、篇章与规划等级");
+                var activeKit=kit??new OutfitPlanner.Kit([curCfg.Job],[],0,0,0,levels,0,[]);
+                var input=new OutfitPlanner.Input(unitIdx,level,seed,activeKit.Stage>=3?(byte)0:floor,curCfg,activeKit,weights,tickets,limits);
+                if(mode=="free"){
+                    var scope=p.GetProperty("scope").GetString();
+                    if(scope is not ("current" or "kit" or "all"))throw new ArgumentException("请选择职业范围");
+                    var data=GrowthRateMasterData.Default;
+                    if(curCfg?.Rates?.Length!=9||curCfg.Animal==null||curCfg.Bonus is <0 or >3||
+                       curCfg.Rates.Any(r=>r is <0 or >200)||curCfg.Bond is <0 or >5||
+                       activeKit.Jobs==null||activeKit.Jobs.Length>data.ClassRoster.Length||
+                       activeKit.Mounts==null||activeKit.Mounts.Length>data.Animals.Count||
+                       activeKit.Mounts.Any(m=>m?.Id==null||!data.Animals.ContainsKey(m.Id)||m.Bond is <0 or >5)||
+                       activeKit.Mounts.Select(m=>m.Id).Distinct().Count()!=activeKit.Mounts.Length||
+                       weights?.Length!=9||!weights.Any(w=>w>0))
+                        throw new ArgumentException("请核对当前职业、坐骑和非零权重");
+                    var options=BuildPlanPool(input,scope=="all");
+                    if(scope=="current")options=[options[0]];
+                    if(p.TryGetProperty("refine",out var refine)&&refine.GetBoolean())
+                        return FreePlanner.Refine(input,options,p.GetProperty("room").Deserialize<int[]>()!,
+                            p.GetProperty("horizon").GetInt32(),levels,p.TryGetProperty("deep",out var deep)&&deep.GetBoolean(),
+                            p.TryGetProperty("cursor",out var cursor)?cursor.GetString():null,token);
+                    return FreePlanner.Scan(input,options,
+                        p.GetProperty("room").Deserialize<int[]>()!,p.GetProperty("scan").GetInt32(),
+                        p.GetProperty("previous").GetInt32(),token);
+                }
+                var pool=BuildPlanPool(input,mode=="all");
+                // Reuse a rate table between skill thresholds. Exams do not advance character level.
+                int[][] bandRates=pool.Select(c=>c.Rates).ToArray();
+                var bands=new int[levels][][];
+                for(int i=0;i<levels;i++){
+                    if(i>0&&level+i is 35 or 45)
+                        bandRates=pool.Select(c=>ResolveAt(input,c,level+i).Rates).ToArray();
+                    bands[i]=bandRates;
+                }
+                var report=PanelPlanner.CalculateMulti(seed,bands[0],input.Floor,levels,tickets,weights,swaps,limits,bands,token);
+                var first=report.Route.Steps[0];
+                var afterFirst=first.Exam?null:ResolveAt(input,pool[first.ChoiceIndex],level+1);
+                return new {report.Route,report.Baseline,report.Limited,report.Budget,report.FirstCut,report.CutLayers,report.PeakStates,pool,afterFirst};
             }
         }
-        return PanelPlanner.Calculate(seed,rates,floor,levels,tickets,weights,other,swaps,limits);
+        return PanelPlanner.Calculate(seed,rates,floor,levels,tickets,weights,other,swaps,limits,token);
     }
 
-    static OutfitPlanner.Config[] BuildPlanPool(int unitIdx,int level,OutfitPlanner.Config cur,OutfitPlanner.Kit? kit,bool includeAll)
+    static OutfitPlanner.Config ResolveAt(OutfitPlanner.Input p,OutfitPlanner.Config c,int level)=>
+        OutfitPlanner.Resolve(p,c.Job,string.IsNullOrEmpty(c.Animal)?null:new(c.Animal,c.Bond),level);
+
+    internal static OutfitPlanner.Config[] BuildPlanPool(OutfitPlanner.Input p,bool includeAll)
     {
         var data=GrowthRateMasterData.Default;
-        var unit=data.UnitRoster[unitIdx];
-        bool footOnly=OutfitPlanner.FootOnly(unit);
-        var list=new List<OutfitPlanner.Config>{cur};
-        var seen=new HashSet<string>{$"{cur.Job}|{cur.Animal}|{cur.Bond}|{cur.Bonus}"};
-        var mounts=kit?.Mounts??[];
-        IEnumerable<int> jobIndices;
-        if(includeAll)
-        {
-            jobIndices=Enumerable.Range(0,data.ClassRoster.Length);
-        }
-        else if(kit?.Jobs!=null && kit.Jobs.Length>0)
-        {
-            jobIndices=kit.Jobs;
-        }
-        else
-        {
-            jobIndices=[cur.Job];
-        }
-        foreach(int j in jobIndices)
-        {
-            if(j<0 || j>=data.ClassRoster.Length)continue;
-            var cls=data.ClassRoster[j];
-            if(!cls.IsAvailableTo(unit))continue;
-            if(footOnly && cls.AllowedAnimalType!=null)continue;
-            var classAnimals=data.GetAnimalsFor(cls).ToArray();
-            var candidateMounts=new List<(string Id,int Bond)>{("",0)};
-            if(classAnimals.Length>0)
-            {
-                foreach(var owned in mounts)
-                {
-                    if(classAnimals.Any(a=>a.Id==owned.Id))candidateMounts.Add((owned.Id,owned.Bond));
-                }
+        var unit=data.UnitRoster[p.Unit];
+        var cur=p.Current;
+        bool Legal(int job)=>job>=0&&job<data.ClassRoster.Length&&
+            OutfitPlanner.Allowed(unit,data.ClassRoster[job],p.Kit.Stage);
+        if(!Legal(cur.Job)||!ProgressRules.Eligible(p,cur.Job))throw new ArgumentException("当前职业不符合角色或篇章限制，请核对配装进度");
+        if(cur.Animal!=""&&(!data.Animals.TryGetValue(cur.Animal,out var animalData)||
+            !data.ClassRoster[cur.Job].CanDeploy(animalData)||cur.Bond is <0 or >5))
+            throw new ArgumentException("当前职业与坐骑不匹配");
+        var list=new List<OutfitPlanner.Config>{ResolveAt(p,cur,p.Level)};
+        var seen=new HashSet<(int,string,int)>{(cur.Job,cur.Animal,cur.Animal==""?0:cur.Bond)};
+        IEnumerable<int> jobs=includeAll?Enumerable.Range(0,data.ClassRoster.Length):p.Kit.Jobs;
+        foreach(int j in jobs){
+            if(!Legal(j)||!ProgressRules.Eligible(p,j))continue;
+            void Add(OutfitPlanner.Mount? mount){
+                if(seen.Add((j,mount?.Id??"",mount?.Bond??0)))
+                    list.Add(OutfitPlanner.Resolve(p,j,mount,p.Level));
             }
-            foreach(var (mId,bond) in candidateMounts)
-            {
-                int bonus=cls.Id=="JID_戦車兵"?(level>=45?2:level>=35?1:0):cls.Id=="JID_戦象兵"&&level>=45?3:0;
-                string key=$"{j}|{mId}|{bond}|{bonus}";
-                if(!seen.Add(key))continue;
-                var setup=new UnitGrowthSetup(unit.Id,cls.Id,string.IsNullOrEmpty(mId)?null:new AssignedAnimal(mId,bond),(GrowthSkillBonus)bonus);
-                var calcRates=Engine.ToScreen(data.Calculate(setup)).Select(x=>(int)x).ToArray();
-                list.Add(new OutfitPlanner.Config(j,mId,bond,bonus,calcRates));
-            }
+            Add(null);
+            foreach(var m in p.Kit.Mounts)
+                if(data.Animals.TryGetValue(m.Id,out var animal)&&data.ClassRoster[j].CanDeploy(animal))Add(m);
         }
         return list.ToArray();
     }
