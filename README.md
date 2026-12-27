@@ -6,6 +6,7 @@
 *Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
 [![Version](https://img.shields.io/badge/Version-v1.23.1-166653?style=flat-square)](#)
+[![Code License: MIT](https://img.shields.io/badge/Code%20License-MIT-166653?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Default%20APK-0%20Network%20Permissions-d49436?style=flat-square)](#)
@@ -331,9 +332,9 @@ node tools/ocr-ns2-check.cjs --preset 0
 
 ## 📜 致谢、许可与免责声明
 
-- **上游算法与许可**：`src/Core/Upstream` 目录下的随机数与成长率计算代码来自 [rusted-coil/FEFWRNGSolver](https://github.com/rusted-coil/FEFWRNGSolver)，遵循 **MIT License**（已在应用「更多 → 计算核心及许可」内完整展示）。
-- **资料与美术说明**：职业、坐骑与角色译名参考 [Anna's Notebook](https://annasnotebook.net/) 与 [火焰纹章中文资料站](https://fireemblem.top/)；应用内角色头像逐张出处与 SHA-256 记录于 [docs/头像来源.json](docs/头像来源.json)（主角肖像源自 Fire Emblem Wiki，其余源自 `LPegasus/fe-fortune-s-weave` 整理的 GameWith 图像），游戏相关名称与美术权利归原权利人所有，仅作本地离线预览学习之用，正式公开发行前须按 [发行与许可核对](docs/发行与许可核对_v1.0.0.md) 替换或取得授权。
-- **非官方声明**：本项目为玩家社区非官方辅助工具，与 Nintendo / Intelligent Systems 无关；仅适用于随机成长模式，具体数值请以游戏实机表现为准。
+- **项目代码**采用 [MIT 许可证](LICENSE)，© 2026 carryFk。[上游计算代码](src/Core/Upstream)保留 [rusted-coil 的独立 MIT 许可](src/Core/Upstream/LICENSE)。
+- **第三方素材**不在项目 MIT 许可范围内。64 张角色头像和 59 张职业图标的公开再分发授权尚未确认。来源、文件清单和使用说明见[第三方代码与素材声明](THIRD_PARTY_NOTICES.md)。
+- **非官方声明**　EmblemGrowth 是玩家社区开发的非官方辅助工具，与 Nintendo 或 Intelligent Systems 无隶属关系。工具仅适用于随机成长模式，具体数值请以游戏实机表现为准。
 
 ---
 
@@ -393,5 +394,6 @@ node tools/ocr-ns2-check.cjs --preset 0
 
 ## 📜 Credits & License
 
-- **Core RNG Domain Model**: `src/Core/Upstream` is derived from [rusted-coil/FEFWRNGSolver](https://github.com/rusted-coil/FEFWRNGSolver) under the **MIT License**.
-- **Community Data & Disclaimer**: Class, mount, and character references are cross-checked against [Anna's Notebook](https://annasnotebook.net/) and community databases. Portrait sources and SHA-256 checksums are documented in [docs/头像来源.json](docs/头像来源.json) for local preview only. EmblemGrowth is an unofficial fan-made offline utility and is not affiliated with or endorsed by Nintendo or Intelligent Systems.
+- **Original code** is available under the [MIT License](LICENSE), © 2026 carryFk. The [upstream calculation code](src/Core/Upstream) retains [rusted-coil’s separate MIT notice](src/Core/Upstream/LICENSE).
+- **Third-party artwork** falls outside the project’s MIT license. Permission to redistribute the 64 portraits and 59 class icons publicly remains unconfirmed. See [Third-party notices](THIRD_PARTY_NOTICES.md) for sources and file inventories.
+- EmblemGrowth is an unofficial fan project unaffiliated with Nintendo or Intelligent Systems.
