@@ -207,46 +207,164 @@ function readPanelDigits(ctx,w,h,panelBoxes,exposure){
 }
 
 function openOcrImporter(){
+ if(ocrBatchState?.profileId!==s.id)ocrBatchState=null;
  const preset=ocrBatchState?.preset||0;
  openP9Modal('本地截图识别与批量录入',
-  '<p class="hint">完全离线识别升级等级、九维涨点与当前面板。自动按等级升序排列并防乱序；低置信度项标为「未知 ?」，绝不用预测值填充。确认前不会写入档案或推进种子。</p>'+
+  '<p class="hint">截图仅在本机识别。请核对等级与涨点，标有「?」的数字需手动补全。确认前不会写入档案。</p>'+
   '<label>画面布局预设<select id="ocrPreset" onchange="if(ocrBatchState)ocrBatchState.preset=+this.value">'+ocrPresets.map((p,i)=>'<option value="'+i+'" '+(i===preset?'selected':'')+'>'+txt(p.name)+'</option>').join('')+'</select></label>'+
-  '<div class="grid two" style="margin-top:10px"><button class="primary" id="ocrPickBtn" onclick="pickOcrScreenshots()">选择本地截图</button><button class="secondary" onclick="closeP9Modal()">取消</button></div>'+
+  ocrPickerHtml(false)+
   '<div id="ocrPreview" style="margin-top:12px"></div>');
  if(ocrBatchState?.report)renderOcrPreview()
 }
 
-async function pickOcrScreenshots(){
- const btn=el('ocrPickBtn');
- if(btn)btn.disabled=true;
- try{
-  let images=null;
-  try{images=await rpc('pickImages')}
-  catch{
-   images=await pickLocalFilesFallback()
-  }
-  if(!images||!images.length)return;
-  await processOcrImages(images,+(el('ocrPreset')?.value||0))
- }catch(e){toast(e.message||'读取截图失败')}
- finally{if(btn)btn.disabled=false}
+function ocrPickerHtml(single){
+ const key=single?'statusOcr':'ocr';
+ return '<div class="ocrPickActions">'+
+  '<button type="button" class="primary" id="'+key+'PickBtn" onclick="chooseOcrPhotos('+single+',false)">'+
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M3 17l5-4 3 2 5-5 5 5"/></svg>从相册选择</button>'+
+  '<button type="button" class="secondary" id="'+key+'FilesBtn" onclick="chooseOcrPhotos('+single+',true)">从文件选</button></div>'+
+  '<small class="ocrPickHelp">'+(single?'选 1 张状态面板':'最多 20 张，自动按等级排序')+' · 长按相册缩略图可预览</small>'+
+  '<div role="status" class="ocrPickStatus"></div>'
 }
 
-function pickLocalFilesFallback(){
- return new Promise(resolve=>{
-  const inp=el('ocrFileInput');
-  inp.value='';
-  inp.onchange=async()=>{
-   const files=[...(inp.files||[])].slice(0,20);
-   if(!files.length)return resolve(null);
-   const out=[];
-   for(const f of files){
-    const dataUrl=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(Error('读取文件失败'));r.readAsDataURL(f)});
-    out.push({name:f.name,mime:f.type||'image/png',dataUrl})
-   }
-   resolve(out)
+async function chooseOcrPhotos(single,files){
+ const key=single?'statusOcr':'ocr',btn=el(key+'PickBtn');
+ if(!btn||btn.disabled)return;
+ if(!window.eg?.post){
+  const input=el(single?'statusOcrFile':'ocrFileInput');
+  input.value='';
+  input.onchange=()=>{
+   const chosen=Array.from(input.files||[]);
+   input.value='';
+   if(chosen.length)readOcrSelection(single,files,chosen.map(file=>({file,name:file.name})))
   };
-  inp.click()
+  input.click();
+  return
+ }
+ await readOcrSelection(single,files)
+}
+
+async function readOcrSelection(single,files,local){
+ const key=single?'statusOcr':'ocr',owner=s;
+ const btn=el(key+'PickBtn'),alt=el(key+'FilesBtn'),preset=el(key+'Preset');
+ if(!btn||btn.disabled)return;
+ const notice=el('p9ModalBody').querySelector('.ocrPickStatus');
+ const currentDialog=()=>s===owner&&btn===el(key+'PickBtn')&&el('p9Modal').open;
+ btn.disabled=alt.disabled=preset.disabled=true;
+ notice.textContent='';
+ let batch;
+ try{
+  if(!local)batch=await rpc('pickImages',{single,files});
+  const items=local||batch?.items;
+  if(!items?.length||!currentDialog())return;
+  if(items.length>(single?1:20))throw Error('最多选择 '+(single?1:20)+' 张截图，请重新选择');
+  const photos=items.map(item=>({...item,ticket:batch?.ticket}));
+  if(single){
+   const url=await ocrPhotoData(photos[0]);
+   if(currentDialog())await analyzeStatusDataUrl(url,photos[0].name||'status.png')
+  }else await processOcrImages(photos,+preset.value,currentDialog)
+ }catch(e){
+  if(currentDialog()){
+   notice.textContent=e.message||'读取截图失败，请重新选择';
+   if(!single){
+    if(ocrBatchState?.report)renderOcrPreview();
+    else el('ocrPreview').replaceChildren()
+   }
+  }
+ }finally{
+  btn.disabled=alt.disabled=preset.disabled=false;
+  if(batch?.ticket)await rpc('releaseImages',{ticket:batch.ticket}).catch(()=>{})
+ }
+}
+
+async function ocrPhotoData(item){
+ if(item.dataUrl)return item.dataUrl;
+ if(!item.file)return rpc('readPickedImage',{ticket:item.ticket,index:item.index});
+ if(item.file.size>16*1024*1024)throw Error('单张截图超过 16 MiB 上限');
+ return new Promise((resolve,reject)=>{
+  const r=new FileReader();
+  r.onload=()=>resolve(r.result);
+  r.onerror=()=>reject(Error('读取截图失败'));
+  r.readAsDataURL(item.file)
  })
+}
+
+// Keep a small review copy in this draft only. OCR always reads the original.
+function ocrReviewCopy(img,name){
+ const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+ const scale=Math.min(1,1600/Math.max(w,h)),cv=document.createElement('canvas');
+ cv.width=Math.max(1,Math.round(w*scale));cv.height=Math.max(1,Math.round(h*scale));
+ cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+ const url=cv.toDataURL('image/jpeg',.92);
+ cv.width=120;cv.height=68;
+ cv.getContext('2d').drawImage(img,0,0,120,68);
+ const thumb=cv.toDataURL('image/jpeg',.8);
+ cv.width=cv.height=0;
+ return {name,url,thumb}
+}
+
+function ocrPhotoLink(photo,index){
+ return photo?'<button type="button" class="ocrViewPhoto" onclick="openOcrViewer('+index+')">'+
+  '<img alt="" src="'+photo.thumb+'"><span>查看大图</span></button>':''
+}
+
+function openOcrViewer(index){
+ const single=index<0;
+ const pictures=single?[statusOcrState?.photo]:ocrBatchState.edits.map(e=>ocrBatchState.photos[e.id]);
+ if(single)index=0;
+ if(!pictures[index]||el('ocrViewer'))return;
+ const view=document.createElement('dialog');
+ view.id='ocrViewer';view.setAttribute('aria-label','截图预览');
+ view.innerHTML='<div class="ocrViewerBar"><button id="ocrViewerClose" type="button">关闭</button>'+
+  '<b id="ocrViewerIndex" aria-live="polite"></b><button id="ocrViewerZoom" type="button">放大</button></div>'+
+  '<div class="ocrViewerStage"><img class="ocrViewerMain" alt="所选游戏截图" draggable="false"></div>'+
+  '<div class="ocrViewerBar"><button id="ocrViewerPrev" type="button">上一张</button><span></span>'+
+  '<button id="ocrViewerNext" type="button">下一张</button></div>';
+ document.body.append(view);
+ const stage=view.querySelector('.ocrViewerStage'),img=stage.firstChild;
+ const prev=el('ocrViewerPrev'),next=el('ocrViewerNext'),zoom=el('ocrViewerZoom');
+ const label=view.querySelector('.ocrViewerBar span');
+ function magnify(on,x=.5,y=.5){
+  view.classList.toggle('zoomed',on);
+  zoom.textContent=on?'还原':'放大';
+  stage.scrollLeft=x*stage.scrollWidth-stage.clientWidth/2;
+  stage.scrollTop=y*stage.scrollHeight-stage.clientHeight/2
+ }
+ function show(i){
+  if(i<0||i>=pictures.length)return;
+  index=i;
+  img.src=pictures[i].url;
+  el('ocrViewerIndex').textContent=(i+1)+' / '+pictures.length;
+  label.textContent=pictures[i].name;
+  prev.disabled=i===0;next.disabled=i===pictures.length-1;
+  prev.hidden=next.hidden=single||pictures.length===1;
+  magnify(false)
+ }
+ el('ocrViewerClose').onclick=()=>view.close();
+ zoom.onclick=()=>magnify(!view.classList.contains('zoomed'));
+ prev.onclick=()=>show(index-1);
+ next.onclick=()=>show(index+1);
+ let start=null;
+ stage.ontouchstart=e=>{start=e.touches.length===1&&!view.classList.contains('zoomed')?e.touches[0]:null};
+ stage.ontouchcancel=()=>{start=null};
+ stage.ontouchend=e=>{
+  if(!start)return;
+  const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
+  start=null;
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.35)show(index+(dx<0?1:-1))
+ };
+ img.ondblclick=e=>{
+  const rect=img.getBoundingClientRect();
+  magnify(!view.classList.contains('zoomed'),(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height)
+ };
+ view.onkeydown=e=>{
+  if(view.classList.contains('zoomed'))return;
+  if(e.key==='ArrowLeft')show(index-1);
+  if(e.key==='ArrowRight')show(index+1)
+ };
+ view.onclose=()=>{view.remove();window.eg?.photoViewer?.(false)};
+ window.eg?.photoViewer?.(true);
+ view.showModal();show(index)
 }
 
 function decodeImage(dataUrl){
@@ -365,7 +483,8 @@ function filenameTimestampKey(name){
  return m?m[1]:''
 }
 
-async function processOcrImages(images,presetIdx=0){
+async function processOcrImages(images,presetIdx=0,stillOpen=()=>true){
+ const owner=s;
  const box=el('ocrPreview');
  if(box)box.innerHTML='<p class="hint">正在离线识别 '+images.length+' 张截图…</p>';
  // Pre-sort by NS2 filename timestamp (YYYYMMDDHHMMSS) as a deterministic fallback when Android SAF shuffles selection.
@@ -373,18 +492,24 @@ async function processOcrImages(images,presetIdx=0){
   if(a.ts&&b.ts&&a.ts!==b.ts)return a.ts<b.ts?-1:1;
   return a.idx-b.idx
  }).map(x=>x.item);
- const rawFrames=[],cropMap={};
+ const rawFrames=[],cropMap={},photos={};
  for(const item of orderedInputs){
-  const img=await decodeImage(item.dataUrl);
+  if(!stillOpen())return;
+  if(box)box.textContent='正在本机识别 '+(rawFrames.length+1)+' / '+orderedInputs.length+' 张…';
+  const img=await decodeImage(await ocrPhotoData(item));
+  if(owner!==s||!stillOpen())return;
   const {raw,crops}=extractFrameFeatures(img,item.name||'screenshot.png',presetIdx,item.hint||{});
   rawFrames.push(raw);
-  cropMap[raw.id]=crops
+  cropMap[raw.id]=crops;
+  photos[raw.id]=ocrReviewCopy(img,item.name);
+  img.removeAttribute('src')
  }
  const targetKey=catalog.units[s.unit].portrait;
  const report=await rpc('ocrBatch',{
   targetUnitKey:targetKey,baseLevel:lv(),combinedRates:current(s).rates,floor:liveFloor(),
   frames:rawFrames,confidenceThreshold:70
  });
+ if(owner!==s||!stillOpen())return;
  const frameMap=Object.fromEntries(report.frames.map(f=>[f.id,f]));
  const edits=report.frames.map(f=>({
   id:f.id,
@@ -405,7 +530,7 @@ async function processOcrImages(images,presetIdx=0){
   profileId:s.id,
   report,
   frameMap,
-  cropMap,
+  cropMap,photos,
   syncBase:s.rows.length===0,
   syncStats:s.rows.length===0&&!s.baseStats,
   edits
@@ -538,7 +663,7 @@ function renderOcrPreview(){
   return '<div class="ocrCard" id="ocrRow'+idx+'"><small>等级 · '+source+'</small><div class="line"><label class="check7" style="margin:0"><input type="checkbox" data-ocr-sel="'+idx+'" '+(ed.selected?'checked':'')+' onchange="toggleOcrSelect('+idx+',this.checked)"><b>#'+(idx+1)+' · '+lvText+'</b></label><div style="display:flex;align-items:center;gap:4px">'+tags+
    '<button type="button" class="text" style="padding:2px 6px" '+(idx===0?'disabled':'')+' onclick="moveOcrRow('+idx+',-1)" aria-label="上移">↑</button>'+
    '<button type="button" class="text" style="padding:2px 6px" '+(idx===edits.length-1?'disabled':'')+' onclick="moveOcrRow('+idx+',1)" aria-label="下移">↓</button></div></div>'+
-   '<div class="line" style="margin-top:4px;gap:8px"><small class="grow">'+txt(f.fileName)+(f.unitKey?' · '+f.unitKey:'')+(f.levelConfidence?' · 等级置信 '+f.levelConfidence+'%':'')+'</small>'+
+   '<div class="line ocrSource">'+ocrPhotoLink(ocrBatchState.photos[ed.id],idx)+'<small class="grow">'+txt(f.fileName)+(f.unitKey?' · '+f.unitKey:'')+(f.levelConfidence?' · 等级置信 '+f.levelConfidence+'%':'')+'</small>'+
    '<label style="display:inline-flex;align-items:center;gap:4px;margin:0;white-space:nowrap">升前Lv.<input type="number" inputmode="numeric" min="1" max="98" value="'+(ed.levelBefore??'')+'" placeholder="?" style="width:54px;margin:0;padding:3px 6px;font-size:13px" onchange="setOcrLevelBefore('+idx+',this.value)"></label></div>'+
    panelLine+
    (cardWarns.length?'<small style="color:var(--brass)">'+cardWarns.map(txt).join('；')+'</small>':'')+
@@ -691,41 +816,22 @@ function openStatusPanelOcr(){
  if(busy||savingAction||restoreBusy)return toast('请等待当前操作完成');
  statusOcrState=null;
  openP9Modal('角色状态面板截图识别（纯离线）',
-  '<p class="hint">截图只识别画面数字，不会自动扣除兵种、赋予等加成。请逐项核对为角色基本值。上限沿用档案，未设置时默认 99，请按游戏核对。低置信度或模糊数字将标为未知，绝不根据种子猜数；需人工核对后才写入档案。</p>'+
+  '<p class="hint">请核对角色基本值，手动扣除兵种、赋予等加成。上限沿用档案，未设置时默认 99。确认后才写入。</p>'+
   '<label>截图布局<select id="statusOcrPreset">'+statusOcrPresets.map((p,i)=>'<option value="'+i+'">'+txt(p.name)+'</option>').join('')+'</select></label>'+
   '<input id="statusOcrFile" type="file" accept="image/*" hidden>'+
-  '<button type="button" class="primary cta" id="statusOcrPickBtn" onclick="pickStatusOcrImage()">选择角色状态截图</button>'+
+  ocrPickerHtml(true)+
   '<div id="statusOcrOut" aria-live="polite"></div>');
- el('statusOcrFile').onchange=async e=>{
-  const f=e.target.files?.[0];
-  e.target.value='';
-  if(f)await analyzeStatusImageFile(f);
- };
-}
-
-async function pickStatusOcrImage(){
- if(window.eg?.post){
-  try{
-   const items=await rpc('pickImages');
-   if(!items?.length)return;
-   await analyzeStatusDataUrl(items[0].dataUrl,items[0].name||'status.png');
-  }catch(e){toast(e.message||'读取截图失败')}
- }else{
-  el('statusOcrFile')?.click();
- }
-}
-
-async function analyzeStatusImageFile(file){
- const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(file)});
- return analyzeStatusDataUrl(url,file.name);
 }
 
 async function analyzeStatusDataUrl(dataUrl,fileName){
- const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(Error('图片解码失败'));im.src=dataUrl});
+ const out=el('statusOcrOut'),owner=s;
+ const img=await decodeImage(dataUrl);
+ if(owner!==s||!out||out!==el('statusOcrOut')||!el('p9Modal').open)return;
  const cv=document.createElement('canvas');
- cv.width=img.naturalWidth||img.width;cv.height=img.naturalHeight||img.height;
- cv.getContext('2d').drawImage(img,0,0);
- return runStatusOcrOnCanvas(cv,fileName);
+ cv.width=img.naturalWidth;cv.height=img.naturalHeight;
+ cv.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0);
+ img.removeAttribute('src');
+ return runStatusOcrOnCanvas(cv,fileName)
 }
 
 async function runStatusOcrOnCanvas(canvas,fileName='status.png',presetOverride=null){
@@ -737,8 +843,8 @@ async function runStatusOcrOnCanvas(canvas,fileName='status.png',presetOverride=
   const payload=extractStatusPanelInput(canvas,fileName,presetIdx);
   const owner=s;
   const rep=await rpc('ocrStatus',payload);
-  if(owner!==s||el('statusOcrOut')!==out)return;
-  statusOcrState={profileId:s.id,report:rep};
+  if(owner!==s||el('statusOcrOut')!==out||!el('p9Modal').open)return;
+  statusOcrState={profileId:s.id,report:rep,photo:ocrReviewCopy(canvas,fileName)};
   renderStatusOcrResult();
   return rep;
  }catch(e){
@@ -763,7 +869,7 @@ function renderStatusOcrResult(){
    '<div class="grid two"><label>当前值<input type="number" inputmode="numeric" id="stOcrVal'+i+'" min="0" max="999" placeholder="?" value="'+(v>=0?v:'')+'"></label>'+
    '<label>上限<input type="number" inputmode="numeric" id="stOcrCap'+i+'" min="1" max="999" placeholder="?" value="'+(capV>=1?capV:'')+'"></label></div></div>';
  }).join('');
- out.innerHTML=warns+'<div class="stOcrList">'+rows+'</div>'+
+ out.innerHTML=ocrPhotoLink(st.photo,-1)+warns+'<div class="stOcrList">'+rows+'</div>'+
   '<label class="check7"><input type="checkbox" id="stOcrSyncBase" '+(s.seed==null&&!s.rows.length?'checked':'')+'>同时写入「反解起始属性」</label>'+
   '<div id="stOcrErr" class="hint" style="color:var(--brass)"></div>'+
   '<button type="button" class="primary cta" id="stOcrCommitBtn" onclick="commitStatusOcr()">确认写入当前角色面板</button>';

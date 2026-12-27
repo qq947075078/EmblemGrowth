@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 本地种子反解、手动与自动规划、全队培养与可选 AI 规划**
 *Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
-[![Version](https://img.shields.io/badge/Version-v1.23.1-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.24.0-166653?style=flat-square)](#)
 [![Code License: MIT](https://img.shields.io/badge/Code%20License-MIT-166653?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
@@ -35,6 +35,12 @@
 | --- | --- |
 | [EmblemGrowth-1.23.1-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-universal.apk) | **推荐离线版**。无需联网，可在手机上计算成长和培养路线。 |
 | [EmblemGrowth-1.23.1-ai-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-ai-universal.apk) | **可选 AI 版**。支持用自然语言规划和追问，需自行配置兼容服务，发送请求可能产生费用。 |
+
+## v1.24.0 · P42 相册选图与金翼剑图标（本地版）
+
+在「记录 → 截图批量录入」点「从相册选择」，一次最多选 20 张升级截图。长按系统相册缩略图可预览。选完后按等级核对，点「查看大图」可左右滑动或放大检查数字。「记录 → 截图识面板」一次选 1 张。需要浏览未收录到相册的文件时，点「从文件选」。
+
+新图标适配圆形与圆角桌面。已验证的设备、权限和兼容性见 [P42 开发与验收](docs/开发与验收_P42.md)。上方公开下载仍为 v1.23.1。
 
 ## v1.23.1 · P41 工作台路线与考试说明修复（公开测试版）
 

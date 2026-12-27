@@ -1,5 +1,5 @@
 'use strict';
-function about(){return '<div class="card"><h3>纹章助手　1.23.1'+(prefs.aiAvailable?' · AI 可选版':' · 离线版')+'</h3><p class="hint">'+(prefs.aiAvailable?'非官方工具。开启 AI 后仅在主动测试或发送时访问所选服务。':'非官方离线工具。')+'仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
+function about(){return '<div class="card"><h3>纹章助手　1.24.0'+(prefs.aiAvailable?' · AI 可选版':' · 离线版')+'</h3><p class="hint">'+(prefs.aiAvailable?'非官方工具。开启 AI 后仅在主动测试或发送时访问所选服务。':'非官方离线工具。')+'仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
 function computePanelFromBase(profile,position){
  if(!profile?.baseStats||profile.baseStats.length!==9)return null;
  const out=profile.baseStats.slice();

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using Android.App;
 using Android.Content;
+using AndroidX.Activity.Result;
+using AndroidX.Activity.Result.Contract;
 
 namespace EmblemGrowth;
 
@@ -65,19 +67,47 @@ internal static class ArchiveFiles
         return await Task.Run(() => ReadDocument(resolver, uri)).ConfigureAwait(false);
     }
 
-    public static async Task<object[]?> PickImages()
+    public static async Task<PickedPhotos?> PickImages(bool single, bool files)
     {
-        var intent = new Intent(Intent.ActionOpenDocument)
-            .AddCategory(Intent.CategoryOpenable)
-            .SetType("image/*")
-            .PutExtra(Intent.ExtraAllowMultiple, true)
-            .PutExtra(Intent.ExtraLocalOnly, true);
-
-        var (request, resolver) = StartMultiPicker(PickImagesRequestCode, intent);
+        var (request, resolver) = StartPhotoPicker(single, files);
         var uris = await request.Completion.Task.ConfigureAwait(false);
         if (uris is null || uris.Length == 0) return null;
+        return await Task.Run(() => new PickedPhotos(resolver, uris)).ConfigureAwait(false);
+    }
 
-        return await Task.Run(() => ReadImages(resolver, uris)).ConfigureAwait(false);
+    private static void LaunchPhotos(Activity activity, bool single, bool files)
+    {
+        if (!files)
+        {
+            // AndroidX also recognises backported and OEM photo pickers.
+            using var builder = new PickVisualMediaRequest.Builder();
+            builder.SetMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.Instance);
+            if (!single) builder.SetOrderedSelection(true);
+            using var request = builder.Build();
+            using var gallery = single
+                ? new ActivityResultContracts.PickVisualMedia().CreateIntent(activity, request)
+                : new ActivityResultContracts.PickMultipleVisualMedia(MaxImagesPerBatch).CreateIntent(activity, request);
+            if (gallery.Action != Intent.ActionOpenDocument && TryLaunch(gallery)) return;
+
+            // Older devices may have a gallery even when AndroidX only offers DocumentsUI.
+            using var legacy = new Intent(Intent.ActionPick).SetType("image/*")
+                .PutExtra(Intent.ExtraAllowMultiple, !single);
+            if (TryLaunch(legacy)) return;
+        }
+
+        using var documents = new Intent(Intent.ActionOpenDocument)
+            .AddCategory(Intent.CategoryOpenable)
+            .SetType("image/*")
+            .PutExtra(Intent.ExtraAllowMultiple, !single)
+            .PutExtra(Intent.ExtraLocalOnly, true);
+        if (!TryLaunch(documents)) throw new InvalidOperationException("没有可用的相册或文件选择器");
+
+        // Only launch failures fall through. Back/cancel completes the original request.
+        bool TryLaunch(Intent intent)
+        {
+            try { activity.StartActivityForResult(intent, PickImagesRequestCode); return true; }
+            catch (Exception ex) when (ex is ActivityNotFoundException or Java.Lang.SecurityException) { return false; }
+        }
     }
 
     public static void OnResult(int requestCode, Result resultCode, Intent? data)
@@ -97,17 +127,24 @@ internal static class ArchiveFiles
                 return;
             }
             var list = new List<Android.Net.Uri>();
-            if (data.ClipData is { } clip)
+            if (data.ClipData is { ItemCount: > 0 } clip)
             {
-                for (int i = 0; i < clip.ItemCount && list.Count < MaxImagesPerBatch; i++)
+                if (clip.ItemCount > multi.Maximum)
                 {
-                    var u = clip.GetItemAt(i)?.Uri;
-                    if (u is not null) list.Add(u);
+                    multi.Completion.TrySetException(new InvalidDataException($"本次最多选择 {multi.Maximum} 张截图，请重新选择"));
+                    return;
+                }
+                for (int i = 0; i < clip.ItemCount; i++)
+                {
+                    var itemUri = clip.GetItemAt(i)?.Uri;
+                    if (itemUri is not null) list.Add(itemUri);
                 }
             }
-            else if (data.Data is { } single)
+            else if (data.Data is { } single) list.Add(single);
+            if (list.Count == 0 || list.Any(uri => uri.Scheme != "content"))
             {
-                list.Add(single);
+                multi.Completion.TrySetException(new InvalidDataException("相册未返回可读取的图片，请从文件选择"));
+                return;
             }
             multi.Completion.TrySetResult(list.ToArray());
             return;
@@ -141,7 +178,7 @@ internal static class ArchiveFiles
         var request = new PendingRequest(requestCode);
         lock (Gate)
         {
-            if (pending is not null)
+            if (pending is not null || pendingMulti is not null)
                 throw new InvalidOperationException("已有文件选择操作正在进行，请先完成或取消");
             pending = request;
         }
@@ -259,9 +296,9 @@ internal static class ArchiveFiles
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    private static (PendingMultiRequest Request, ContentResolver Resolver) StartMultiPicker(int requestCode, Intent intent)
+    private static (PendingMultiRequest Request, ContentResolver Resolver) StartPhotoPicker(bool single, bool files)
     {
-        var request = new PendingMultiRequest(requestCode);
+        var request = new PendingMultiRequest(single ? 1 : MaxImagesPerBatch);
         lock (Gate)
         {
             if (pending is not null || pendingMulti is not null)
@@ -274,7 +311,7 @@ internal static class ArchiveFiles
                 ?? throw new InvalidOperationException("当前没有可用的窗口，无法打开图片选择器");
             var resolver = activity.ContentResolver
                 ?? throw new InvalidOperationException("无法访问本机图片");
-            activity.StartActivityForResult(intent, requestCode);
+            LaunchPhotos(activity, single, files);
             return (request, resolver);
         }
         catch
@@ -285,13 +322,34 @@ internal static class ArchiveFiles
         }
     }
 
-    private static object[] ReadImages(ContentResolver resolver, Android.Net.Uri[] uris)
+    // Keep only transient URI grants on the native side. Send one original at a time to WebView.
+    internal sealed class PickedPhotos(ContentResolver resolver, Android.Net.Uri[] uris)
     {
-        var results = new List<object>();
-        for (int idx = 0; idx < uris.Length && idx < MaxImagesPerBatch; idx++)
+        public string Ticket { get; } = Guid.NewGuid().ToString("N");
+        public object[] Items { get; } = uris.Select((uri, index) => (object)new
         {
-            var uri = uris[idx];
-            var mime = resolver.GetType(uri) ?? "image/png";
+            index, name = DisplayName(resolver, uri, index)
+        }).ToArray();
+
+        private static string DisplayName(ContentResolver resolver, Android.Net.Uri uri, int index)
+        {
+            try
+            {
+                using var cursor = resolver.Query(uri, ["_display_name"], null, null, null);
+                if (cursor?.MoveToFirst() == true && cursor.ColumnCount > 0 &&
+                    cursor.GetString(0) is { Length: > 0 and <= 255 } name) return name;
+            }
+            catch (Exception ex) when (ex is Java.Lang.Exception or UnauthorizedAccessException) { }
+            return $"截图 {index + 1}";
+        }
+
+        public string Read(int index)
+        {
+            if ((uint)index >= uris.Length) throw new InvalidDataException("截图编号无效");
+            var uri = uris[index];
+            var mime = resolver.GetType(uri)?.ToLowerInvariant();
+            if (mime is not ("image/png" or "image/jpeg" or "image/webp" or "image/gif" or "image/avif"))
+                mime = "image/png"; // WebView sniffs raster formats, never pass provider-supplied markup.
             using var input = resolver.OpenInputStream(uri) ?? throw new IOException("无法读取所选截图");
             using var memory = new MemoryStream();
             var buffer = new byte[81920];
@@ -304,16 +362,15 @@ internal static class ArchiveFiles
                 if (total > MaxImageBytes) throw new InvalidDataException("单张截图超过 16 MiB 上限");
                 memory.Write(buffer, 0, read);
             }
-            var b64 = Convert.ToBase64String(memory.ToArray());
-            results.Add(new { name = uri.LastPathSegment ?? $"screenshot-{idx + 1}.png", mime, dataUrl = $"data:{mime};base64,{b64}" });
+            if (total == 0) throw new InvalidDataException("所选截图为空，请重新选择");
+            return $"data:{mime};base64," + Convert.ToBase64String(memory.GetBuffer(), 0, total);
         }
-        return results.ToArray();
     }
 
-    private sealed class PendingMultiRequest
+    private sealed class PendingMultiRequest(int maximum)
     {
-        public PendingMultiRequest(int requestCode) => RequestCode = requestCode;
-        public int RequestCode { get; }
+        public int RequestCode => PickImagesRequestCode;
+        public int Maximum => maximum;
         public TaskCompletionSource<Android.Net.Uri[]?> Completion { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
     }

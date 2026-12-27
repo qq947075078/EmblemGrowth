@@ -46,6 +46,9 @@ try {
     $manifest=& "$bt\aapt.exe" dump badging $apk.FullName
     if($LASTEXITCODE -or !($manifest -match '^launchable-activity')){throw 'Check manifest'}
     if($manifest -match 'android\.permission\.ACCESS_NETWORK_STATE\b'){throw 'ACCESS_NETWORK_STATE is forbidden'}
+    if($manifest -match 'android\.permission\.(READ_MEDIA_(IMAGES|VISUAL_USER_SELECTED)|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE)\b'){
+        throw 'Photo import must use per-item grants only'
+    }
     if($WithAI){
         if(!($manifest -match "^uses-permission: name='android\.permission\.INTERNET'")){throw 'AI APK requires INTERNET'}
     } elseif($manifest -match 'android\.permission\.INTERNET\b'){throw 'Offline APK must not request INTERNET'}
@@ -64,6 +67,15 @@ try {
             foreach($file in 'libmonodroid.so','libmonosgen-2.0.so',"libassemblies.$abiName.blob.so",'libaot-Core.dll.so','libaot-EmblemGrowth.dll.so'){
                 if($archive.GetEntry("lib/$abiName/$file").Length -le 0){throw "Missing $abiName runtime or app library: $file"}
             }
+        }
+        foreach($density in 'mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'){
+            foreach($layer in 'appicon.png','appicon_fg.png','appicon_bg.png'){
+                $item=$archive.GetEntry("res/mipmap-$density-v4/$layer")
+                if(!$item -or !$item.Length){throw "Missing $density launcher resource $layer"}
+            }
+        }
+        foreach($iconApi in 26,33){
+            if(!$archive.GetEntry("res/mipmap-anydpi-v$iconApi/appicon.xml")){throw "Missing API $iconApi adaptive icon"}
         }
         $icons=Get-Content src/Core/ClassIcons.json -Raw -Encoding UTF8 | ConvertFrom-Json
         if($icons.Count -ne 59 -or @($archive.Entries | Where-Object FullName -like 'assets/classicons/*.webp').Count -ne 59){throw 'Expected 59 class icons'}

@@ -15,7 +15,7 @@ const run=async()=>{
  const testAi=process.argv.includes('--ai');
  const ai={config:{enabled:false,endpoint:'',model:'',remember:false},asks:[],stops:0,plans:0,timelines:0};
  if(testAi)settings={aiAvailable:true};
- let backup, pickerMode='ok', releaseRead, textExport;
+ let backup, pickerMode='ok', releaseRead, textExport, imagePicker;
  const pickedOps=[];
  db.exec('CREATE TABLE backups(id INTEGER PRIMARY KEY,reason TEXT,data TEXT)');
  const app=spawn(process.env.EG_DOTNET||'dotnet',[path.join(__dirname,'bin/Release/net10.0/Checks.dll'),'--bridge'],{windowsHide:true,stdio:['pipe','pipe','inherit']});
@@ -33,6 +33,7 @@ const run=async()=>{
   page.on('pageerror',e=>errors.push(e.message));
   async function rpc(p){
    const {op}=p;
+   if(imagePicker&&['pickImages','readPickedImage','releaseImages'].includes(op))return imagePicker(p);
    if(testAi){
     if(op==='aiStatus')return ai.config;
     if(op==='aiConfigure'){
@@ -127,6 +128,110 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--gallery')){
+   // Only the Android picker is simulated. Decode, recognition, sorting and storage use the app.
+   const photos=await page.evaluate(()=>[15,14].map(level=>{
+    const cv=document.createElement('canvas');cv.width=1280;cv.height=720;
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle=level===14?'#204080':'#802040';ctx.fillRect(0,0,1280,720);
+    ctx.fillStyle='white';
+    // Place a known digit in the HP box of each NS2 panel.
+    const glyph=ns2PanelTemplates[level===14?8:9][1];
+    glyph.forEach((row,y)=>[...row].forEach((c,x)=>{if(c==='#')ctx.fillRect(940+x,276+y,1,1)}));
+    return {name:'U004-Lv'+level+'.png',dataUrl:cv.toDataURL()}
+   }));
+   await page.locator('#nav').getByText('记录').click();
+   const state=async()=>[
+    await page.evaluate(()=>JSON.stringify(packArchive(archive))),
+    db.prepare('SELECT data FROM saves WHERE id=1').get().data,
+    db.prepare('SELECT total_changes() AS n').get().n
+   ];
+   const before=await state();
+   page.on('filechooser',()=>errors.push('Unexpected second image picker'));
+   let seq=0;
+   const pick=async(id,single,files,mode='ok')=>{
+    const ticket='gallery-'+(++seq),calls=[];
+    const images=single?[photos[files?0:1]]:photos;
+    imagePicker=({id,...request})=>{
+     calls.push(request);
+     if(request.op==='pickImages'){
+      if(mode==='cancel')return null;
+      if(mode==='fail')throw Error('模拟选图失败');
+      return {ticket,items:images.map(({name},index)=>({name,index}))}
+     }
+     if(request.op==='releaseImages')return null;
+     if(mode==='readFail')throw Error('模拟读图失败');
+     return images[request.index].dataUrl
+    };
+    await page.click('#'+id);
+    await page.waitForFunction(id=>!el(id).disabled&&!Object.keys(pending).length,id);
+    const expected=[{op:'pickImages',single,files}];
+    if(mode==='ok'||mode==='readFail'){
+     const count=mode==='ok'?images.length:1;
+     for(let index=0;index<count;index++)expected.push({op:'readPickedImage',ticket,index});
+     expected.push({op:'releaseImages',ticket})
+    }
+    assert.deepEqual(calls,expected);
+    const notice=await page.innerText('.ocrPickStatus');
+    if(mode==='fail'||mode==='readFail')assert.match(notice,/模拟[选读]图失败/);
+    if(mode==='cancel')assert.equal(notice,'');
+    assert.deepEqual(await state(),before);assert.deepEqual(errors,[])
+   };
+   const photo=async(level,index='1 / 1')=>{
+    await page.waitForSelector('#ocrViewer[open] img.ocrViewerMain');
+    assert.equal(await page.innerText('#ocrViewerIndex'),index);
+    // Verify the full photo, independently of its caption or list position.
+    const [width,blue]=await page.locator('#ocrViewer img.ocrViewerMain').evaluate(async img=>{
+     await img.decode();
+     const ctx=document.createElement('canvas').getContext('2d');
+     ctx.drawImage(img,0,0);
+     const [r,,b]=ctx.getImageData(0,0,1,1).data;
+     return [img.naturalWidth,b>r]
+    });
+    assert.equal(width,1280);assert.equal(blue,level===14)
+   };
+   const close=async()=>{
+    await page.click('#ocrViewerClose');
+    await page.waitForSelector('#ocrViewer',{state:'detached'});
+    assert(await page.isVisible('#p9Modal[open]'))
+   };
+   await page.click('#openOcrBtn');
+   await check('p42-batch-entry');
+   for(const mode of ['cancel','fail','readFail'])await pick('ocrPickBtn',false,false,mode);
+   assert.equal(await page.locator('.ocrCard').count(),0);
+   await pick('ocrPickBtn',false,false);
+   assert.deepEqual(await page.evaluate(()=>ocrBatchState.edits.map(e=>e.levelBefore)),[14,15]);
+   await check('p42-batch-result');
+   await page.click('#ocrRow0 .ocrViewPhoto');await photo(14,'1 / 2');
+   await check('p42-batch-view');
+   const displayWidth=()=>page.locator('.ocrViewerMain').evaluate(img=>img.clientWidth);
+   const fitted=await displayWidth();
+   assert(fitted>0&&fitted<=page.viewportSize().width);
+   await page.click('#ocrViewerZoom');assert(await displayWidth()>fitted);
+   await page.click('#ocrViewerNext');await photo(15,'2 / 2');
+   assert.equal(await displayWidth(),fitted);assert(await page.isDisabled('#ocrViewerNext'));
+   await page.click('#ocrViewerPrev');await photo(14,'1 / 2');await close();
+   await page.click('#ocrRow0 [aria-label="下移"]');
+   await page.click('#ocrRow0 .ocrViewPhoto');await photo(15,'1 / 2');await close();
+   await page.click('#ocrSortBtn');
+   await page.click('#ocrRow0 .ocrViewPhoto');await photo(14,'1 / 2');await close();
+   await pick('ocrFilesBtn',false,true);
+   await page.click('#ocrRow1 .ocrViewPhoto');await photo(15,'2 / 2');await close();
+   await page.locator('#p9Modal').getByText('关闭',{exact:true}).click();
+   await page.click('#openStatusOcrBtn');
+   await check('p42-single-entry');
+   for(const mode of ['cancel','fail','readFail'])await pick('statusOcrPickBtn',true,false,mode);
+   assert.equal(await page.locator('#stOcrCommitBtn').count(),0);
+   for(const files of [false,true]){
+    await pick(files?'statusOcrFilesBtn':'statusOcrPickBtn',true,files);
+    assert.equal(await page.inputValue('#stOcrVal0'),files?'9':'8');
+    await page.click('#statusOcrOut .ocrViewPhoto');await photo(files?15:14);await close()
+   }
+   await page.locator('#p9Modal').getByText('关闭',{exact:true}).click();
+   assert.deepEqual(await state(),before);assert.deepEqual(errors,[]);
+   console.log('PASS gallery and files, batch and single OCR, cancellation, failure, release, reordered full photos, zoom and archive isolation');
+   return
+  }
   if(testAi){
    const disk=()=>db.prepare('SELECT data FROM saves WHERE id=1').get().data;
    const memory=()=>page.evaluate(()=>JSON.stringify(packArchive(archive)));

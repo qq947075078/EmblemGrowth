@@ -42,8 +42,18 @@ public class Workshop:Microsoft.Maui.Controls.Application
 public class Dashboard:ContentPage
 {
     readonly WebView browser=new();
+    bool photoViewerOpen;
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (!photoViewerOpen) return base.OnBackButtonPressed();
+        photoViewerOpen=false;
+        _=browser.EvaluateJavaScriptAsync("document.getElementById('ocrViewer')?.close()");
+        return true;
+    }
     readonly SQLiteDatabase db;
     readonly ArchiveStore archives;
+    ArchiveFiles.PickedPhotos? pickedPhotos;
     CancellationTokenSource? active;
     readonly HashSet<CancellationTokenSource> planning=new();
     void CancelPlans(){foreach(var job in planning.ToArray())job.Cancel();}
@@ -108,6 +118,8 @@ public class Dashboard:ContentPage
     Task<string> Emit(string fn,object? data)=>browser.EvaluateJavaScriptAsync("window."+fn+"("+JsonSerializer.Serialize(data,Json)+")");
     sealed class LocalBridge(Dashboard page):Java.Lang.Object
     {
+        [JavascriptInterface, Java.Interop.Export("photoViewer")]
+        public void PhotoViewer(bool open)=>MainThread.BeginInvokeOnMainThread(()=>page.photoViewerOpen=open);
         [JavascriptInterface, Java.Interop.Export("post")]
         public void Post(string payload)=>MainThread.BeginInvokeOnMainThread(()=>page.OnRequest(payload));
     }
@@ -167,7 +179,20 @@ public class Dashboard:ContentPage
                 case "export":result=await ArchiveFiles.Export(p.GetProperty("archive").GetRawText());break;
                 case "exportText":result=await ArchiveFiles.Export(p.GetProperty("text").GetString()!,true);break;
                 case "import":result=await ArchiveFiles.Import();break;
-                case "pickImages":result=await ArchiveFiles.PickImages();break;
+                case "pickImages":
+                    pickedPhotos=await ArchiveFiles.PickImages(p.GetProperty("single").GetBoolean(),p.GetProperty("files").GetBoolean());
+                    result=pickedPhotos is null?null:new {pickedPhotos.Ticket,pickedPhotos.Items};
+                    break;
+                case "readPickedImage":
+                    var batch=pickedPhotos;
+                    if(batch is null||batch.Ticket!=p.GetProperty("ticket").GetString())
+                        throw new InvalidOperationException("选图已结束，请重新选择截图");
+                    int photoIndex=p.GetProperty("index").GetInt32();
+                    result=await Task.Run(()=>batch.Read(photoIndex));
+                    break;
+                case "releaseImages":
+                    if(pickedPhotos?.Ticket==p.GetProperty("ticket").GetString())pickedPhotos=null;
+                    break;
                 case "manual":
                     result=await Task.Run(()=>WorkshopApi.Manual(p));
                     break;
