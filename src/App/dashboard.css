@@ -735,3 +735,16 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
  .jobValue{font-size:14px;gap:4px}
  .jobTier{padding:2px 4px}
 }
+
+/* Keep navigation out of the typing area while the IME is visible. */
+.ime nav,.ime .dock{visibility:hidden}
+.ime #apply,.ime .atlasFoot{position:static}
+.ime main{padding-bottom:calc(116px + var(--ime-gap))}
+.ime dialog[open]{
+ top:var(--ime-top);bottom:auto;margin-block:5px;
+ max-height:calc(var(--ime-height) - 10px)!important;
+ overflow-y:auto!important;
+}
+.ime textarea{max-height:calc(var(--ime-height) - 32px)}
+@media(max-width:510px){.ime #matchesList{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ime #matchesList button{height:auto;min-height:48px}

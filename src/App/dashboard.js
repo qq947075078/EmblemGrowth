@@ -1,4 +1,49 @@
 'use strict';
+// WebView may resize either the layout or just the visual viewport.
+(()=>{
+ const root=document.documentElement, vv=window.visualViewport;
+ let width=innerWidth, baseline=innerHeight, frame, settle;
+ function reveal(){
+  if(Math.abs(innerWidth-width)>40){width=innerWidth;baseline=innerHeight}
+  baseline=Math.max(baseline,innerHeight);
+  const field=document.activeElement;
+  const editing=field?.matches('textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=file],[readonly],[inputmode=none])');
+  const height=vv?.height??innerHeight, top=vv?.offsetTop??0;
+  const open=editing && baseline-height>80;
+  root.classList.toggle('ime',!!open);
+  if(!open){
+   for(const key of ['height','top','gap'])root.style.removeProperty('--ime-'+key);
+   return;
+  }
+  root.style.setProperty('--ime-height',height+'px');
+  root.style.setProperty('--ime-top',top+'px');
+  root.style.setProperty('--ime-gap',Math.max(0,innerHeight-height)+'px');
+  // Move only the necessary distance. Never scroll the page behind a modal.
+  for(let p=field.parentElement;p;p=p.parentElement){
+   const page=p===document.scrollingElement;
+   if(page || /auto|scroll/.test(getComputedStyle(p).overflowY)){
+    const rect=p.getBoundingClientRect(), box=field.getBoundingClientRect();
+    const min=(page?top:Math.max(top,rect.top))+10;
+    const max=(page?top+height:Math.min(top+height,rect.bottom))-10;
+    if(box.height<=max-min){
+     if(box.bottom>max)p.scrollTop+=Math.ceil(box.bottom-max);
+     else if(box.top<min)p.scrollTop-=Math.ceil(min-box.top);
+    }else if(box.top>=max || box.bottom<=min)p.scrollTop+=box.top-min;
+   }
+   if(p.tagName==='DIALOG')break;
+  }
+ }
+ function update(){
+  cancelAnimationFrame(frame);
+  frame=requestAnimationFrame(reveal);
+  clearTimeout(settle);
+  settle=setTimeout(reveal,260);
+ }
+ for(const event of ['focusin','focusout','resize'])window.addEventListener(event,update);
+ vv?.addEventListener('resize',update);
+ vv?.addEventListener('scroll',update);
+})();
+
 // The search and planning screens share the fourth navigation entry.
 const navigation=[
  [4,'首页','M3 10 12 3l9 7v10H3ZM9 20v-7h6v7'],

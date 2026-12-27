@@ -97,6 +97,56 @@ const run=async()=>{
   assert.match(await page.innerText('#next'),/反解成长种子/);
   await check('p5-home');
   await click('队伍');await click('＋ 新建');await page.waitForSelector('#apply:enabled');await check('p5-new');
+  if(process.argv.includes('--ime')){
+   const visible=async(selector,label)=>{
+    await page.waitForTimeout(350);
+    const result=await page.locator(selector).evaluate(e=>{
+     const b=e.getBoundingClientRect(),v=visualViewport;
+     return {focused:document.activeElement===e,top:b.top,bottom:b.bottom,height:v.height,
+       clear:document.elementFromPoint(b.x+b.width/2,b.bottom-3)===e};
+    });
+    assert(result.focused&&result.top>=0&&result.bottom<=result.height&&result.clear,label+JSON.stringify(result));
+    await page.screenshot({path:path.join(out,label+'.png')});
+   };
+   await page.click('#growthOptions summary');
+   await page.focus('#r1');
+   await page.setViewportSize({width:390,height:335});
+   await visible('#r1','p31-form');
+   await page.focus('#r8');
+   await visible('#r8','p31-next');
+   await page.setViewportSize({width:390,height:844});
+   await page.waitForSelector('html:not(.ime) nav');
+   await page.click('#chooseUnit');
+   await page.focus('#query');
+   await page.setViewportSize({width:390,height:310});
+   await visible('#query','p31-picker');
+   assert(await page.locator('#matchesList button').evaluateAll(items=>items.every(b=>b.scrollHeight<=b.clientHeight+1)),'roster name clipped');
+   await page.evaluate(()=>el('roster').close());
+   await page.setViewportSize({width:960,height:510});
+   await page.waitForTimeout(100);
+   await page.evaluate(()=>{s.seed=1266728945;s.verified=true;go(2);openProgressSync();el('syncPanelDetails').open=true});
+   await page.focus('#syncStat8');
+   await page.setViewportSize({width:960,height:191});
+   await visible('#syncStat8','p31-landscape');
+   await page.setViewportSize({width:960,height:510});
+   await page.waitForSelector('html:not(.ime)');
+   // Simulate an overlay keyboard that leaves the layout viewport unchanged.
+   await page.evaluate(()=>{
+    Object.defineProperty(visualViewport,'height',{value:210,configurable:true});
+    visualViewport.dispatchEvent(new Event('resize'));
+   });
+   await page.focus('#syncRows');
+   await visible('#syncRows','p31-overlay');
+   await page.evaluate(()=>{
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event('resize'));
+    el('p9Modal').close();
+   });
+   await page.waitForSelector('html:not(.ime) nav');
+   assert.deepEqual(errors,[]);
+   console.log('PASS IME viewport regression');
+   return;
+  }
   await page.click('#growthOptions summary');await page.fill('#r1','201');await page.click('#growthOptions summary');
   await click('保存档案');assert(await page.locator('#r1').isVisible());assert.equal(await page.evaluate(()=>archive.files.length),1);
   await click('首页');
