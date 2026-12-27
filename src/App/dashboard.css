@@ -879,3 +879,56 @@ button.seedHelp{border:none;background:transparent;min-height:40px;margin:-8px 0
 .memberStatus.matched{color:#205889}
 .night .memberStatus.matched{color:#b5dbff}
 .team .seedTip{margin:8px 0;line-height:1.55}
+
+/* Optional AI entry and the local preview. */
+.aiEntry{display:flex;align-items:center;justify-content:center;gap:7px;color:var(--leaf);background:var(--paper);margin:0 0 14px;font-size:14px;min-height:45px;width:100%}
+.aiEntry span{font-size:18px;line-height:1;color:var(--brass)}
+.aiShortcuts{display:flex;align-items:center;gap:7px;margin:-3px 0 11px}
+.aiShortcuts .aiEntry{width:auto;flex:none;margin:0}
+.aiShortcuts .syncLink{flex:1;margin:0;padding:5px}
+.aiPanel,.aiAnswer{overflow-wrap:anywhere}
+.aiPanel summary,.aiAnswer summary{color:var(--leaf);font-weight:600}
+.aiPanel details{margin-top:3px}
+#aiSetup{padding:4px 11px;border-radius:12px;background:var(--wash)}
+#aiSetup[open]{padding-bottom:10px}
+#aiSetup summary{min-height:36px;display:flex;align-items:center;gap:9px}
+#aiSetup summary:after{content:'展开 ›';margin-left:auto;font-weight:500;white-space:nowrap}
+#aiSetup[open] summary:after{content:'收起'}
+#aiSetup summary::-webkit-details-marker{display:none}
+#aiSetup input{background:var(--paper)}
+.aiPanel label:not(.aiCheck){display:block;margin:10px 0 6px;font-size:13px}
+.aiPanel input,.aiPanel select,.aiPanel textarea{font-size:15px}
+.aiPanel select{white-space:nowrap;text-overflow:ellipsis}
+.aiCheck{min-height:43px;display:flex;align-items:center;gap:8px;font-size:13px;margin-top:4px}
+.aiCheck input{margin:0;width:19px;height:19px;accent-color:var(--leaf)}
+#aiClear{color:#a04635}
+.night #aiClear{color:#ffb6a0}
+.aiUnit{display:flex;align-items:center;gap:10px;padding:6px 2px}
+.aiUnit .face{width:42px;height:42px;flex:none}
+.aiUnit small{margin-top:3px}
+.aiPanel textarea{color:inherit;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--paper);font-family:inherit;line-height:1.55;padding:10px 12px;resize:vertical;display:block;outline-color:var(--leaf);min-height:85px}
+.aiPanel textarea::placeholder,.aiPanel input::placeholder{color:var(--soft);opacity:.85}
+.aiChips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.aiChips .text{padding:6px 9px;min-height:36px;background:var(--wash);border-radius:9px;font-weight:500}
+.aiPrivacy p,.aiTerms,.aiDiff p{color:var(--soft);font-size:13px;white-space:pre-wrap;line-height:1.65;margin:5px 0}
+.aiSafe{text-align:center;margin-top:9px}
+#aiNotice{scroll-margin-block:12px 86px}
+#aiSetup summary,.aiPrivacy summary,.aiTerms,.aiPanel .note{overflow-wrap:anywhere}
+.aiFeedback:not(:empty){margin:10px 0 0;font-size:14px}
+.aiFeedback:empty{display:none}
+.aiPanel .primary,.aiAnswer button.primary{min-height:48px}
+.aiAnswer{border-top:3px solid var(--brass)}
+.aiWho{color:var(--leaf);font-weight:600;margin:10px 0 4px}
+.aiNext{background:linear-gradient(110deg,#103b38,#165b49);color:white;margin:14px 0;padding:13px;border-radius:12px}
+.aiNext small,.night .aiNext small{color:#f8d596;margin-bottom:4px}
+.aiNext b{font-size:17px}
+.aiDiff{border:1px solid var(--line);background:var(--wash);border-radius:12px;margin-top:12px;padding:10px 12px;font-size:14px}
+.aiAnswer .grid{margin:14px 0 8px}
+.aiAnswer .fcSwitch{top:0}
+.aiAnswer .fcSchedule{--fc-gold:var(--brass);--fc-tint:var(--wash);--fc-fill:var(--wash)}
+.aiAnswer .fcCompare{--fc-fill:var(--wash)}
+.aiAnswer .fcGains .fcDouble{color:var(--brass)}
+.aiSteps .aiStep{display:flex;align-items:baseline;gap:12px;border-top:1px solid var(--line);padding:10px 0;font-size:14px}
+.aiStep>b{white-space:nowrap;color:var(--leaf)}
+.aiStep .jobIcon{width:24px;height:24px;margin-right:6px}
+@media(max-width:365px){.aiChips{gap:4px}.aiChips .text{font-size:12px;padding:5px 7px}.aiShortcuts .syncLink{font-size:12px}}

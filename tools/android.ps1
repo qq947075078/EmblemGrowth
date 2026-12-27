@@ -1,19 +1,20 @@
-﻿param([string]$AndroidSdk='', [string]$JavaSdk=$env:JAVA_HOME, [string]$LocalFeed='', [ValidateSet('universal','arm64','x64')][string]$Abi='universal')
+﻿param(
+    [string]$AndroidSdk='', [string]$JavaSdk=$env:JAVA_HOME, [string]$LocalFeed='',
+    [ValidateSet('universal','arm64','x64')][string]$Abi='universal',
+    [switch]$WithAI
+)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/environment.ps1"
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    $rids = switch ($Abi) {
-        'arm64' { 'android-arm64' }
-        'x64' { 'android-x64' }
-        default { 'android-arm64;android-x64' }
-    }
+    $suffix = if ($WithAI) { '-ai' } else { '' }
     $expectedAbis = switch ($Abi) {
         'arm64' { @('arm64-v8a') }
         'x64' { @('x86_64') }
         default { @('arm64-v8a','x86_64') }
     }
     $options=@('-c','Release','-t:SignAndroidPackage','-p:UseSharedCompilation=false','-p:AndroidUseAapt2Daemon=false')
+    $options+="-p:WithAI=$($WithAI.IsPresent)"
     if($Abi -ne 'universal'){ $options+="-p:TargetAbi=$Abi" }
     if($LocalFeed){$feedArgs=@("-p:RestoreSources=$LocalFeed")}
     if(!$AndroidSdk) {
@@ -34,7 +35,7 @@ try {
     }
     & $dotnetExe build src/App/EmblemGrowth.csproj @options @feedArgs
     if($LASTEXITCODE){throw 'Android build failed'}
-    $apk=Get-ChildItem src/App/bin/Release/net10.0-android -Recurse -Filter 'studio.emblem.growth-Signed.apk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $apk=Get-Item -LiteralPath "src/App/bin/Release$suffix/net10.0-android/studio.emblem.growth-Signed.apk" -ErrorAction SilentlyContinue
     if(!$apk){throw 'Signed APK missing'}
     $bt=Join-Path $AndroidSdk 'build-tools\36.0.0'
     $sigInfo=& "$bt\apksigner.bat" verify --verbose --print-certs $apk.FullName
@@ -43,7 +44,16 @@ try {
     & "$bt\zipalign.exe" -c -P 16 4 $apk.FullName
     if($LASTEXITCODE){throw 'APK alignment invalid'}
     $manifest=& "$bt\aapt.exe" dump badging $apk.FullName
-    if($LASTEXITCODE -or $manifest -match 'android.permission.INTERNET' -or !($manifest -match '^launchable-activity')){throw 'Check manifest'}
+    if($LASTEXITCODE -or !($manifest -match '^launchable-activity')){throw 'Check manifest'}
+    if($manifest -match 'android\.permission\.ACCESS_NETWORK_STATE\b'){throw 'ACCESS_NETWORK_STATE is forbidden'}
+    if($WithAI){
+        if(!($manifest -match "^uses-permission: name='android\.permission\.INTERNET'")){throw 'AI APK requires INTERNET'}
+    } elseif($manifest -match 'android\.permission\.INTERNET\b'){throw 'Offline APK must not request INTERNET'}
+    $tree=& "$bt\aapt.exe" dump xmltree $apk.FullName AndroidManifest.xml
+    if($LASTEXITCODE){throw 'Cannot read packaged manifest'}
+    foreach($attribute in 'allowBackup','usesCleartextTraffic'){
+        if(!($tree -match "android:$attribute\(0x[0-9a-f]+\)=\(type 0x12\)0x0+\s*$")){throw "Expected android:$attribute=false"}
+    }
     $props=([xml](Get-Content src/App/EmblemGrowth.csproj -Raw -Encoding UTF8)).Project.PropertyGroup
     $version=$props.ApplicationDisplayVersion
     if(!($manifest -like "package: name='$($props.ApplicationId)' versionCode='$($props.ApplicationVersion)' versionName='$version'*")){throw 'Wrong package or version'}
@@ -78,7 +88,7 @@ try {
         }
     } finally { $archive.Dispose() }
     New-Item out -ItemType Directory -Force | Out-Null
-    $outName="out/EmblemGrowth-$version-$Abi.apk"
+    $outName="out/EmblemGrowth-$version$suffix-$Abi.apk"
     Copy-Item $apk.FullName $outName
     Get-FileHash $outName -Algorithm SHA256
 } finally { Pop-Location }

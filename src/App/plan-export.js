@@ -142,7 +142,7 @@ async function buildTeamReport(profiles){
   const swaps=p.swaps??(['kit','all'].includes(mode)?3:0);
   lines.push('','【自动规划】Lv.'+level+' → '+(level+levels)+' · '+modeNames[mode]+' · 考试预算 '+p.tickets+' 次',
    '以下方案分别从当前种子出发，不能连续执行。未预支考试通过时的面板补正。');
-  try{await forecast(basis,levels,mode==='none'?3:swaps)}
+  try{if(p.examAdvice!==false)await forecast(basis,levels,mode==='none'?3:swaps)}
   catch(e){lines.push('考证试算未完成。'+errorMessage(e))}
   const r=await rpc('plan',buildPlanRpc(p,{levels,limits,tickets:p.tickets,weights:p.weights,spare:p.spare,swaps,swapMode:mode}));
   const option=t=>r.pool?r.pool[t.choiceIndex??0]:t.alternate?effectiveMount(p.spare,p.unit,kit):basis.current;

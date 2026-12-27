@@ -276,6 +276,7 @@ function validateArchive(raw,external=false,detached=false){
    if(t.current!=null)config(t.current);
    if(t.spare!=null)config(t.spare);
    valid(integer(t.swaps??0,0,20));
+   if(t.examAdvice!=null)valid(typeof t.examAdvice==='boolean');
    if(t.swapMode!=null)valid(['none','single','kit','all'].includes(t.swapMode));
    const m=t.limits;
    if(m!=null){

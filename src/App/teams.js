@@ -238,7 +238,7 @@ function analyzeUndoConflict(){
 function restoreProfileFromStep(profile,a,br,shared){
  const next={
   ...profile,
-  origin:a.origin??profile.origin,
+  origin:a.origin??profile.origin,examAdvice:a.examAdvice??profile.examAdvice,
   kit:a.kit?clone(a.kit):null,
   weights:a.weights?a.weights.slice():profile.weights,
   goal:a.goal?clone(a.goal):null,

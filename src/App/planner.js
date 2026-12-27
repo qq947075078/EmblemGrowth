@@ -36,7 +36,7 @@ function buildPlanRpc(profile,opts){
  return payload
 }
 function modeTip(mode){
- return {none:'执行路线固定职业。另附最多换职 3 次的考证建议，仅供比较。',kit:s.kit?.jobs?.length>1?'仅从已取得的职业和坐骑中选择。':'尚未登记其他职业，请先到「配装」核实资格。',all:'比较已取得、已核实可报考和图鉴任务解锁的职业。未取得资格仅供试算。',single:'请在下方选择一组备选职业和坐骑。'}[mode]
+ return {none:'执行路线固定职业。可单独开启考证建议作比较。',kit:s.kit?.jobs?.length>1?'仅从已取得的职业和坐骑中选择。':'尚未登记其他职业，请先到「配装」核实资格。',all:'比较已取得、已核实可报考和图鉴任务解锁的职业。未取得资格仅供试算。',single:'请在下方选择一组备选职业和坐骑。'}[mode]
 }
 function gainHtml(values){
  return fmt(values).split('　').map(pair=>'<span class="gainPair">'+txt(pair)+'</span>').join('　')
@@ -120,7 +120,7 @@ function plan(){
  if(s.goal)return activeGoal()+exportPlanButton();
  if(s.seed==null)return '<div class="card"><h2>先确定当前种子</h2><p class="hint">可以录入连续升级推算，也可以直接填写已知种子。</p><button class="primary cta" onclick="go(1)">前往反解</button></div>';
  return '<div class="card"><div class="line"><h2>培养路线</h2>'+seedBadge(true)+'</div><p class="hint">当前种子 '+s.seed+'　·　Lv.'+lv()+'</p><div id="planCounts">'+counts()+'</div><div class="line examControls"><button class="text" onclick="editExamProgress()">'+(s.kit?.stage?txt(stages[s.kit.stage])+' · 名声 '+s.kit.fame+' · 核对考证条件 ›':'设置篇章与名声，开启考证建议 ›')+'</button>'+examFilterEntry()+'</div>'+
- (lv()<99?'<div id="options" oninput="invalidate()"><div class="grid two">'+input('levels','规划级数',Math.min(s.levels,99-lv()),1,99-lv())+input('tickets','最多考试次数',s.tickets,0,40)+'</div>'+extras()+optionsPanel()+coachPanel('w')+'<details><summary>调整九项权重 · 同分优先少考试</summary><div class="grid stats">'+names.map((n,i)=>input('w'+i,n,s.weights[i],0,100)).join('')+'</div></details></div><button class="primary cta" onclick="preview(true)">重新规划</button>':'已达满级')+
+ (lv()<99?'<div id="options" oninput="invalidate()"><div class="grid two">'+input('levels','规划级数',Math.min(s.levels,99-lv()),1,99-lv())+input('tickets','最多考试次数',s.tickets,0,40)+'</div>'+extras()+'<label class="aiCheck"><input type="checkbox" id="examAdvice" '+(s.examAdvice===false?'':'checked')+'>比较新考职业的收益</label>'+optionsPanel()+coachPanel('w')+'<details><summary>调整九项权重 · 同分优先少考试</summary><div class="grid stats">'+names.map((n,i)=>input('w'+i,n,s.weights[i],0,100)).join('')+'</div></details></div><button class="primary cta" onclick="preview(true)">重新规划</button>':'已达满级')+
  (s.done.length?'<button class="text" onclick="undo()">撤回上一步</button>':'')+'</div><div id="route"></div>'
 }
 async function preview(change=false,showResult=false){
@@ -136,10 +136,9 @@ async function preview(change=false,showResult=false){
     swapMode=el('swapMode')?.value||swapMode;
     let job=+el('altJob').value;
     if(swapMode==='none'){
-     if(job>=0){
-      // Preserve backward compatibility when user picks altJob directly inside "换职与坐骑"
-      swapMode='single'
-     }else{spare=null;swaps=0}
+     // A saved alternate is inactive until explicitly selected again.
+     if(job>=0&&job!==spare?.job)swapMode='single';
+     else{if(job<0)spare=null;swaps=0}
     }
     if(swapMode==='single'){
      if(job<0){spare=null;swaps=0;swapMode='none'}
@@ -166,14 +165,15 @@ async function preview(change=false,showResult=false){
  catch(e){if(req===activeId)el('route').innerHTML='<div class="note">'+txt(e.message)+'</div>';return}
  const valid=()=>req===activeId&&s===profile&&tab===2;
  if(!valid())return;
- try{forecast=await examForecast(choices.levels,choices.tickets,choices.weights,limits,
+ const advice=change?el('examAdvice').checked:s.examAdvice!==false;
+ try{if(advice)forecast=await examForecast(choices.levels,choices.tickets,choices.weights,limits,
   swapMode==='none'?3:swaps,valid,row=>opening=row)}
  catch(e){forecast='<small>考证试算未完成 · '+txt(e.message)+'</small>'}
  const {route,baseline,budget,limited,pool}=report;
  if(!valid()||!el('route'))return;
  if(change){
     if(savingAction)return;
-    const next={...s,...choices,spare,swaps,swapMode,limits};
+    const next={...s,...choices,spare,swaps,swapMode,limits,examAdvice:advice};
     if(!await commitAction(next,'调整规划前',false)){invalidate();return}
     el('planCounts').innerHTML=counts();
     document.querySelectorAll('#options details').forEach(x=>x.open=false);
@@ -243,7 +243,7 @@ function panelReport(route,budget,limited,detail){
  (limited?'<p class="note">从第 '+detail.firstCut+' 步起，共 '+detail.cutLayers+' 步筛减了候选路线。单步最多有 '+detail.peakStates+' 个状态，保留 192 个。可能遗漏更优路线，可缩短规划级数重算。</p>':'')+'</div>'
 }
 function remember(exam){
- return {origin:s.origin||null,kit:s.kit||null,weights:s.weights,goal:s.goal||null,seed:s.seed,exam,levels:s.levels,tickets:s.tickets,current:s.current||null,spare:s.spare||null,swaps:s.swaps||0,swapMode:s.swapMode||null,
+ return {origin:s.origin||null,examAdvice:s.examAdvice,kit:s.kit||null,weights:s.weights,goal:s.goal||null,seed:s.seed,exam,levels:s.levels,tickets:s.tickets,current:s.current||null,spare:s.spare||null,swaps:s.swaps||0,swapMode:s.swapMode||null,
   limits:s.limits||null,verified:!!s.verified,matchStreak:s.matchStreak}
 }
 // A theoretical route may require a later unowned job. Block before even spending its first exam.

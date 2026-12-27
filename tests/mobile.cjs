@@ -11,6 +11,10 @@ const run=async()=>{
  const db=new DatabaseSync(path.join(out,'ui-'+Date.now()+'.sqlite'));
  db.exec('CREATE TABLE saves(id INTEGER PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE cursors(query TEXT UNIQUE NOT NULL,value TEXT NOT NULL)');
  let settings,screen=false,pulses=0;
+ // --ai replaces only the provider. Routes still run through the real local solver.
+ const testAi=process.argv.includes('--ai');
+ const ai={config:{enabled:false,endpoint:'',model:'',remember:false},asks:[],stops:0,plans:0,timelines:0};
+ if(testAi)settings={aiAvailable:true};
  let backup, pickerMode='ok', releaseRead, textExport;
  const pickedOps=[];
  db.exec('CREATE TABLE backups(id INTEGER PRIMARY KEY,reason TEXT,data TEXT)');
@@ -29,6 +33,24 @@ const run=async()=>{
   page.on('pageerror',e=>errors.push(e.message));
   async function rpc(p){
    const {op}=p;
+   if(testAi){
+    if(op==='aiStatus')return ai.config;
+    if(op==='aiConfigure'){
+     if(p.apiKey!=='mock-value'||p.endpoint!=='https://provider.invalid/v1'||p.model!=='test-model'||p.remember)
+      throw Error('Unexpected test configuration');
+     return ai.config={enabled:true,endpoint:p.endpoint,model:p.model,remember:false}
+    }
+    if(op==='aiClear')return ai.config={enabled:false,endpoint:'',model:'',remember:false};
+    if(op==='aiTest')return true;
+    if(op==='aiAsk'){
+     ai.asks.push(p);
+     if(ai.hold)return new Promise(resolve=>{ai.release=()=>resolve(ai.reply)});
+     return ai.reply
+    }
+    if(op==='aiStop'){ai.stops++;ai.release?.();return null}
+    if(op==='plan')ai.plans++;
+    if(op==='timeline')ai.timelines++
+   }
    if(op==='save'){
     const prev=db.prepare('SELECT data FROM saves WHERE id=1').get()?.data;
     const value=JSON.stringify(p.archive);
@@ -93,6 +115,9 @@ const run=async()=>{
   const html=fs.readFileSync(path.join(root,'src/App/index.html'),'utf8')
    .replace('/* dashboard.css */',fs.readFileSync(path.join(root,'src/App/dashboard.css'),'utf8'))
    .replace(/<script src="([a-z-]+\.js)"><\/script>/g,(_,f)=>'<script>'+fs.readFileSync(path.join(root,'src/App',f),'utf8')+'</script>');
+  if(testAi)await page.route(/^https?:\/\/(?!local\.test\/)/,route=>{
+   errors.push('Unexpected external browser request');return route.abort()
+  });
   await page.route('https://local.test/**',r=>r.fulfill({contentType:'text/html',body:html}));
   await page.route(/^https:\/\/local\.test\/classicons\/[a-z_]+\.webp$/i,r=>r.fulfill({path:path.join(root,'src/App/ClassIcons',path.basename(r.request().url()))}));
 
@@ -102,6 +127,127 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(testAi){
+   const disk=()=>db.prepare('SELECT data FROM saves WHERE id=1').get().data;
+   const memory=()=>page.evaluate(()=>JSON.stringify(packArchive(archive)));
+   const idle=()=>page.waitForFunction(()=>!aiBusy&&!savingAction&&!Object.keys(pending).length);
+   const ask=async(text,reply)=>{
+    ai.reply=reply;
+    await page.fill('#aiText',text);
+    await page.click('#aiSend');
+    await idle()
+   };
+   // A different active member plus the same character in another branch.
+   const target=await page.evaluate(async()=>{
+    Object.assign(s,{demo:false,verified:true,seed:1,nick:'试算目标',levels:6,tickets:3,swaps:3,
+     kit:{...draftKit(),stage:2,route:1,fame:8},limits:{stock:[0,0,0,0],tier:0},atlasExcluded:[catalog.jobs[45].code]});
+    const p={...clone(s),id:uid('p')},br=currentBranch();
+    Object.assign(s,{unit:2,nick:'另一名队员',seed:987654,rows:[],levels:2,atlasExcluded:[]});
+    br.inventory={mode:'shared',stock:[2,2,2,0],elephant:1,confirmedAt:nowText()};
+    const other={...clone(br),id:uid('br'),name:'另一分支'};
+    archive.branches.push(other);
+    archive.files.push(p,{...clone(p),id:uid('p'),branchId:other.id,nick:'分支同名角色'});
+    await save();
+    return {id:p.id,name:unitName(p.unit),old:catalog.jobs[45].name,extra:catalog.jobs[46].name,
+     code:catalog.jobs[46].code,owned:catalog.jobs[p.job].name,weights:p.weights}
+   });
+   const saved=disk(),live=await memory(),before=JSON.parse(saved);
+   await click('更多');await page.click('.aiEntry');
+   await page.waitForSelector('#aiKey');
+   assert.equal(await page.locator('#aiProfile option').count(),2);
+   assert.equal(await page.getAttribute('#aiKey','type'),'password');
+   await page.fill('#aiKey','discard-me');
+   await page.click('#aiSetup summary');
+   await page.waitForFunction(()=>el('aiKey').value==='');
+   await page.click('#aiSetup summary');
+   await page.fill('#aiEndpoint','https://provider.invalid/v1');
+   await page.fill('#aiModel','test-model');await page.fill('#aiKey','mock-value');
+   await page.click('#aiSave');await page.waitForSelector('#aiSend:enabled');
+   assert.equal(await page.inputValue('#aiKey'),'');
+   await page.click('#aiSetup summary');await page.click('#aiTest');await idle();
+   assert.match(await page.innerText('#aiFeedback'),/连接成功/);
+   await page.click('#aiSetup summary');
+   const request=target.name+'练到20级，优先力速技，排除'+target.extra;
+   await ask(request);
+   assert.match(await page.innerText('#aiFeedback'),/核对后再次发送/);
+   assert.equal(await page.inputValue('#aiProfile'),'1');
+   assert.equal(ai.asks.length,0);
+   const smart={targetLevel:20,tickets:3,swaps:3,mode:'smart',weights:[0,10,0,10,10,0,0,1,0],excludeJobs:[target.extra]};
+   await ask(request,{skill:'plan',intent:smart});
+   await page.waitForSelector('#aiUse');
+   assert.match(await page.innerText('.aiWho'),/试算目标.*14.*20/);
+   assert.equal(ai.plans,1);assert.ok(ai.timelines>0);
+   const follow='对比只用已取得职业，最多考两次。';
+   const owned={...smart,tickets:2,mode:'owned',excludeJobs:[]};
+   const timelines=ai.timelines;
+   await ask(follow,{skill:'compare',intent:owned});
+   assert.match(await page.innerText('.aiDiff'),/与上一版对比/);
+   assert.match(await page.innerText('.aiTerms'),/只用已取得职业/);
+   assert.equal(ai.asks.length,2);
+   const [first,second]=ai.asks;
+   for(const m of ai.asks)assert.deepEqual(Object.keys(m).sort(),['id','op','session','turn']);
+   assert.match(first.session,/^[0-9a-f]{32}$/);
+   assert.equal(first.session,second.session);
+   assert.deepEqual(first.turn,{level:14,request,prior:{...smart,weights:target.weights,excludeJobs:[target.old]}});
+   assert.deepEqual(second.turn,{level:14,request:follow,prior:{...smart,excludeJobs:[target.old,target.extra]}});
+   assert.equal(ai.timelines,timelines);
+   assert.equal(disk(),saved);assert.equal(await memory(),live);
+   await page.click('#aiUse');
+   await page.locator('#dialog').getByText('取消').click();
+   assert.equal(disk(),saved);assert.equal(await memory(),live);
+   const confirm=async()=>{
+    await page.click('#aiUse');await page.click('#yes');
+    await page.waitForSelector('#route .planStep');await idle();
+    assert.equal(await page.isChecked('#examAdvice'),false);
+    assert.equal(await page.locator('#route .examForecast').count(),0);
+    assert.equal(ai.timelines,timelines)
+   };
+   await confirm();
+   const selected=JSON.parse(disk());
+   assert.equal(selected.activeProfileId,target.id);
+   const expected=before.files.find(x=>x.id===target.id);
+   Object.assign(expected,{tickets:2,weights:owned.weights,swapMode:'kit',examAdvice:false});
+   assert.deepEqual(selected.files,before.files);assert.deepEqual(selected.branches,before.branches);
+   await page.click('.aiEntry');
+   const plans=ai.plans;
+   for(const reply of [{skill:'save'},{skill:'plan',intent:{...smart,seed:5}},
+    {skill:'plan',intent:{...smart,excludeJobs:[target.owned]}},{skill:'plan',intent:{...smart,tickets:41}}]){
+    await ask('调整条件',reply);
+    assert.ok(await page.innerText('#aiFeedback'));
+    assert.equal(await page.locator('#aiUse').count(),0)
+   }
+   await ask('确认要求',{skill:'clarify',question:'<img src=x onerror=alert(1)>'});
+   assert.equal(await page.locator('#aiFeedback img').count(),0);
+   assert.match(await page.innerText('#aiFeedback'),/<img/);
+   ai.hold=true;ai.reply={skill:'plan',intent:smart};
+   for(const nav of [false,true]){
+    await page.fill('#aiText','再试一次');await page.click('#aiSend');
+    await page.waitForSelector('#aiStop');
+    if(nav)await click('更多');else await page.click('#aiStop');
+    await idle();
+    assert.equal(ai.stops,nav?2:1);
+    assert.equal(ai.plans,plans);assert.equal(await page.locator('#aiUse').count(),0);
+    assert.deepEqual(JSON.parse(disk()),selected)
+   }
+   ai.hold=false;
+   await page.click('.aiEntry');
+   await ask('保持当前职业',{skill:'plan',intent:{...owned,mode:'fixed',swaps:3,excludeJobs:[target.extra]}});
+   assert.match(await page.innerText('.aiTerms'),/最多换职 0 次.*固定当前职业/);
+   await confirm();
+   Object.assign(expected,{swaps:0,swapMode:'none',atlasExcluded:[...expected.atlasExcluded,target.code]});
+   assert.deepEqual(JSON.parse(disk()).files,before.files);
+   assert.deepEqual(JSON.parse(disk()).branches,before.branches);
+   const applied=disk();
+   await page.click('.aiEntry');await page.click('#aiSetup summary');await page.click('#aiClear');
+   await page.click('#yes');await idle();
+   assert.equal(await page.isDisabled('#aiSend'),true);
+   assert.equal(await page.inputValue('#aiEndpoint'),'');assert.equal(await page.inputValue('#aiKey'),'');
+   assert.equal(disk(),applied);
+   assert.doesNotMatch(disk(),/mock-value|test-model|provider\.invalid|优先力速技/);
+   assert.deepEqual(errors,[]);
+   console.log('PASS AI provider mock, named member, bounded context, comparison, confirmation, cancellation, stale replies, owned and fixed routes');
+   return
+  }
   if(process.argv.includes('--transfer-ui')){
    await page.evaluate(async()=>{
     Object.assign(s,{demo:false,nick:'本机测试',origin:'unique',verified:true,matchStreak:2,seed:1805194780,levels:4,tickets:3,

@@ -2,13 +2,13 @@
 
 # 纹章助手 · 成长工坊 (EmblemGrowth)
 
-**《火焰纹章：万紫千红》随机成长 · 纯离线种子反解、手动/自动凹点规划与全队培养助手**  
-*Air-Gapped Android RNG Seed Solver, Manual/Auto Growth Planner & Team Resource Optimizer for Fire Emblem: Fortune's Weave*
+**《火焰纹章：万紫千红》随机成长 · 本地种子反解、手动与自动规划、全队培养与可选 AI 规划**
+*Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
-[![Version](https://img.shields.io/badge/Version-v1.22.1-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.23.0-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
-[![Offline](https://img.shields.io/badge/Privacy-0%20Network%20Permissions%20%7C%20100%25%20Offline-d49436?style=flat-square)](#)
+[![Offline](https://img.shields.io/badge/Default%20APK-0%20Network%20Permissions-d49436?style=flat-square)](#)
 [![Bilibili](https://img.shields.io/badge/Bilibili-宣传与实操教程%20BV1xRSMzGEU4-00A1D6?style=flat-square&logo=bilibili&logoColor=white)](https://www.bilibili.com/video/BV1xRSMzGEU4/?vd_source=3f1b37c883f075e67bff904e7ff01680)
 
 **[🇨🇳 简体中文](#-中文说明) · [🌐 English](#-english-documentation) · [🎬 观看宣传与教程视频 (Bilibili)](https://www.bilibili.com/video/BV1xRSMzGEU4/?vd_source=3f1b37c883f075e67bff904e7ff01680)**
@@ -29,6 +29,14 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.23.0 · P40 可选 AI 路线规划（本地版）
+
+默认包保留离线功能，没有联网权限。需要自然语言规划时，选择文件名含 `-ai-` 的通用包。两包使用同一包名，覆盖升级前建议先导出队伍。当前版本尚未发布到 Releases。
+
+在「凹点 → 规划 → AI 规划」或「更多 → AI 规划」连接自己的 OpenAI 兼容服务。选择已确定种子的角色，试着输入「练到 35 级，最多考 3 次，力速技优先，幸运其次」，接着问「对比一下不考试的方案」。手机负责计算，点「采用规划条件」并确认后才更新设置。考试、升级和消耗证书仍需手动确认。
+
+只有主动测试或发送时才访问指定服务，可能计费。规划请求包含本轮文字、等级和规划条件。可先展开「发送范围」核对。默认仅本次运行使用密钥，勾选后才在设备加密保存。详见 [P40 使用、隐私与验收](docs/开发与验收_P40.md)。
 
 ## v1.22.1 · P39 竖屏考证转职建议（本地版）
 
@@ -246,7 +254,7 @@
 
 # 🇨🇳 中文说明
 
-**纹章助手 · 成长工坊（EmblemGrowth）** 是一款专为《火焰纹章：万紫千红》（*Fire Emblem: Fortune's Weave*）**随机成长模式**打造的 Android 纯离线培养辅助应用。应用**不申请任何联网权限（`0 INTERNET permission`）、不连接游戏主机、不读取或修改游戏存档**——仅凭玩家在游戏内连续 5～6 次升级的面板涨点观测（支持 NS2 实机截图离线批量识别），即可在数秒内穷举 $2^{31}$（21.47 亿）全种子空间锁定唯一成长种子，并提供**纯手动推演手搓**与**自动动态规划凹点**双工作流。
+**纹章助手 · 成长工坊（EmblemGrowth）** 是一款专为《火焰纹章：万紫千红》（*Fire Emblem: Fortune's Weave*）**随机成长模式**打造的 Android 培养辅助应用。**默认包没有联网权限。两版都不连接游戏主机，不读取或修改游戏存档**——仅凭玩家在游戏内连续 5～6 次升级的面板涨点观测（支持 NS2 实机截图离线批量识别），即可在数秒内穷举 $2^{31}$（21.47 亿）全种子空间锁定唯一成长种子，并提供**纯手动推演手搓**与**自动动态规划凹点**双工作流。
 
 ## ✨ 核心特性
 
@@ -283,7 +291,7 @@
   - `src/Core/Upstream/`：上游 MIT 授权的 [FEFWRNGSolver](https://github.com/rusted-coil/FEFWRNGSolver/tree/c6c63e04b1d83c6eadfdbf649561e00a22a7cf22) 原始随机数、成长率与主数据实现（保持未修改作为精确性基准）。
   - `FastSolver.cs` / `Engine.cs` / `ObservationGuide.cs` / `Recovery.cs`：高速无除法 4 路/SIMD 种子反解、断点续算、补录前缀复用与错录诊断。
   - `ManualPlanner.cs` / `PanelPlanner.cs` / `GoalPlanner.cs` / `OutfitPlanner.cs` / `TrainingPlanner.cs` / `TeamOptimizer.cs` / `ScreenshotRecognizer.cs`：手动推演、面板规划、条件凹点、配装排名、目标培养、全队分组背包分证与离线字形模板 OCR。
-- **`src/App/`**：`.NET 10 MAUI` Android 宿主 + 本地内联 `WebView` 界面 + Android 原生 `SQLite (WAL + FULL synchronous)` 持久化存储 + SAF 本地备份导入导出与多图选择器（`CSP default-src 'none'`，彻底阻断一切外部网络加载）。
+- **`src/App/`**：`.NET 10 MAUI` Android 宿主 + 本地内联 `WebView` 界面 + Android 原生 `SQLite (WAL + FULL synchronous)` 持久化存储 + SAF 本地备份导入导出与多图选择器（`CSP default-src 'none'`，WebView 禁止外部网络加载，AI 版通过原生 HTTPS 客户端请求所选服务）。
 - **`tests/`**：零外部测试框架依赖的 C# 穷举/基准回归集（`1,230+` 项断言与暴力真值对照）+ Playwright 移动端全流程集成回归（`tests/mobile.cjs`）+ MuMu 独立包隔离测试脚本。
 - **`tools/`**：一键核心校验、Release + LLVM AOT 多架构 APK 打包签名校验、NS2 实机 OCR 校验与模拟器回归脚本。
 - **`docs/`**：完整设计计划（[开发分工与验收计划](docs/开发分工与验收计划_P4-P12.md)、[P9～P12 开发交接](docs/P9-P12_开发交接与提示词.md)）、[版本验收记录](docs/验收.md) 与 [发行及许可核对](docs/发行与许可核对_v1.0.0.md)。
@@ -303,23 +311,24 @@ dotnet workload install maui-android
 node tests/mobile.cjs
 node tools/ocr-ns2-check.cjs --preset 0
 
-# 4. 构建 Release + LLVM AOT 安装包（自动校验签名指纹、16 KB 对齐、零联网权限与 64 头像哈希）
-./tools/android.ps1               # 输出双架构通用包 out/EmblemGrowth-1.14.0-universal.apk
-./tools/android.ps1 -Abi arm64    # 输出手机实机轻量专包 out/EmblemGrowth-1.14.0-arm64.apk
-./tools/android.ps1 -Abi x64      # 输出桌面模拟器专包 out/EmblemGrowth-1.14.0-x64.apk
+# 4. 构建 Release + LLVM AOT 安装包，按版本检查权限、签名、16 KB 对齐与资源
+./tools/android.ps1               # 默认离线通用包
+./tools/android.ps1 -WithAI       # 可选 AI 通用包
+./tools/android.ps1 -Abi arm64    # 离线手机专包
+./tools/android.ps1 -Abi x64      # 离线模拟器专包
 ```
 
 ## 📜 致谢、许可与免责声明
 
 - **上游算法与许可**：`src/Core/Upstream` 目录下的随机数与成长率计算代码来自 [rusted-coil/FEFWRNGSolver](https://github.com/rusted-coil/FEFWRNGSolver)，遵循 **MIT License**（已在应用「更多 → 计算核心及许可」内完整展示）。
 - **资料与美术说明**：职业、坐骑与角色译名参考 [Anna's Notebook](https://annasnotebook.net/) 与 [火焰纹章中文资料站](https://fireemblem.top/)；应用内角色头像逐张出处与 SHA-256 记录于 [docs/头像来源.json](docs/头像来源.json)（主角肖像源自 Fire Emblem Wiki，其余源自 `LPegasus/fe-fortune-s-weave` 整理的 GameWith 图像），游戏相关名称与美术权利归原权利人所有，仅作本地离线预览学习之用，正式公开发行前须按 [发行与许可核对](docs/发行与许可核对_v1.0.0.md) 替换或取得授权。
-- **非官方声明**：本项目为玩家社区非官方纯离线辅助工具，与 Nintendo / Intelligent Systems 无关；仅适用于随机成长模式，具体数值请以游戏实机表现为准。
+- **非官方声明**：本项目为玩家社区非官方辅助工具，与 Nintendo / Intelligent Systems 无关；仅适用于随机成长模式，具体数值请以游戏实机表现为准。
 
 ---
 
 # 🌐 English Documentation
 
-**EmblemGrowth** is a 100% offline, air-gapped Android companion and RNG growth planner built for **Random Growth Mode** in *Fire Emblem: Fortune's Weave*. It requests **zero network permissions (`0 INTERNET permission`)**, never connects to your console, and never reads or modifies game save files. Using just 5–6 consecutive level-up stat observations from normal gameplay (entered via a one-handed 3×3 pad or batch-imported offline from real Nintendo Switch 2 screenshots), EmblemGrowth exhaustively solves the entire $2^{31}$ (`2,147,483,648`) seed space in seconds and unlocks both a **Manual Deduction Workbench** and an **Automated Dynamic-Programming Route Planner**.
+**EmblemGrowth** is an Android companion for **Random Growth Mode** in *Fire Emblem: Fortune's Weave*. The default APK has no network permission. A separate AI build supports an optional user-configured Chat Completions service for interpreting goals. Only explicit tests and submissions contact that service. Both editions calculate routes locally, never connect to your console and never read or modify game save files. Using just 5–6 consecutive level-up stat observations from normal gameplay (entered via a one-handed 3×3 pad or batch-imported offline from real Nintendo Switch 2 screenshots), EmblemGrowth exhaustively solves the entire $2^{31}$ (`2,147,483,648`) seed space in seconds and unlocks both a **Manual Deduction Workbench** and an **Automated Dynamic-Programming Route Planner**.
 
 ## ✨ Key Highlights
 
@@ -365,8 +374,9 @@ dotnet workload install maui-android
 node tests/mobile.cjs
 node tools/ocr-ns2-check.cjs --preset 0
 
-# 4. Build signed, 16 KB-aligned Release + LLVM AOT APKs (verifies 0 network permissions & assets)
-./tools/android.ps1               # Universal APK (arm64-v8a + x86_64)
+# 4. Build signed, 16 KB-aligned Release + LLVM AOT APKs and verify permissions per edition
+./tools/android.ps1               # Offline APK (arm64-v8a + x86_64)
+./tools/android.ps1 -WithAI       # Optional AI APK, requires the user's own API key
 ./tools/android.ps1 -Abi arm64    # Slim ARM64 APK for physical phones
 ```
 

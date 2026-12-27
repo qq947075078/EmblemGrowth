@@ -13,8 +13,8 @@
     <OutputType>Exe</OutputType>
     <ApplicationTitle>纹章助手</ApplicationTitle>
     <ApplicationId>studio.emblem.growth</ApplicationId>
-    <ApplicationDisplayVersion>1.22.1</ApplicationDisplayVersion>
-    <ApplicationVersion>58</ApplicationVersion>
+    <ApplicationDisplayVersion>1.23.0</ApplicationDisplayVersion>
+    <ApplicationVersion>59</ApplicationVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <AndroidUseSharedRuntime>false</AndroidUseSharedRuntime>
@@ -22,6 +22,11 @@
     <EnableLLVM Condition="'$(Configuration)'=='Release'">true</EnableLLVM>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <AndroidManifest>AndroidManifest.xml</AndroidManifest>
+    <AndroidManifest Condition="'$(WithAI)' == 'true'">AndroidManifest.AI.xml</AndroidManifest>
+    <DefineConstants Condition="'$(WithAI)' == 'true'">$(DefineConstants);EG_AI</DefineConstants>
+    <!-- Keep merged manifests, AOT libraries and signed APKs separate across incremental builds. -->
+    <IntermediateOutputPath Condition="'$(WithAI)' == 'true'">obj/$(Configuration)-ai/</IntermediateOutputPath>
+    <OutputPath Condition="'$(WithAI)' == 'true'">bin/$(Configuration)-ai/</OutputPath>
   </PropertyGroup>
   <Target Name="_FilterAppAotAssemblies" AfterTargets="_AndroidAotInputs" Condition="'$(AotAssemblies)'=='true'">
     <ItemGroup>
@@ -29,6 +34,7 @@
     </ItemGroup>
   </Target>
   <ItemGroup>
+    <Compile Remove="PlannerChatClient.cs;Ai*.cs" Condition="'$(WithAI)' != 'true'"/>
     <ProjectReference Include="../Core/Core.csproj"/>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.0"/>
     <AndroidAsset Include="ClassIcons/*.webp" LogicalName="classicons/%(Filename)%(Extension)"/>

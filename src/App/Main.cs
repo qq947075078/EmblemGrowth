@@ -47,7 +47,16 @@ public class Dashboard:ContentPage
     CancellationTokenSource? active;
     readonly HashSet<CancellationTokenSource> planning=new();
     void CancelPlans(){foreach(var job in planning.ToArray())job.Cancel();}
-    public void Pause(){active?.Cancel();CancelPlans();}
+#if EG_AI
+    readonly AiPlanner ai=new();
+    CancellationTokenSource? aiPreview;
+#endif
+    public void Pause(){
+        active?.Cancel();CancelPlans();
+#if EG_AI
+        ai.Cancel();
+#endif
+    }
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
     static string Read(string file)
     {
@@ -72,13 +81,13 @@ public class Dashboard:ContentPage
                 v.Settings.AllowContentAccess=false;
                 v.Settings.BlockNetworkLoads=true;
                 var html=Read("app.html").Replace("/* dashboard.css */",Read("dashboard.css"));
-                foreach(var module in new[]{"limits.js","job-picker.js","bridge.js","archive.js","teams.js","roster.js","guide.js","profiles.js","planner.js","goals.js","outfits.js","atlas.js","timeline.js","training.js","manual.js","ocr.js","allocate.js","observe.js","workshop.js","plan-export.js","dashboard.js"})
+                foreach(var module in new[]{"limits.js","job-picker.js","bridge.js","archive.js","teams.js","roster.js","guide.js","profiles.js","planner.js","goals.js","outfits.js","atlas.js","timeline.js","training.js","manual.js","ocr.js","allocate.js","observe.js","workshop.js","plan-export.js","ai-local.js","ai-planner.js","dashboard.js"})
                     html=html.Replace($"<script src=\"{module}\"></script>","<script>"+Read(module)+"</script>");
                 browser.Source=new HtmlWebViewSource{BaseUrl="file:///android_asset/",Html=html};
             }
         };
         Content=browser;
-        Unloaded+=(_,_)=>active?.Cancel();
+        Unloaded+=(_,_)=>Pause();
 
     }
 
@@ -115,8 +124,17 @@ public class Dashboard:ContentPage
             object? result=null;
             switch(op)
             {
+#if EG_AI
+                case "aiStatus":case "aiConfigure":case "aiClear":case "aiTest":case "aiAsk":case "aiStop":
+                    if(op=="aiStop")aiPreview?.Cancel();
+                    result=await ai.HandleAsync(op!,p);
+                    break;
+#endif
                 case "boot":
                     result=new{catalog=WorkshopApi.Catalog(Read("LICENSE")),archive=await Task.Run(archives.Read),settings=new{
+                        #if EG_AI
+                        aiAvailable=true,
+#endif
                         theme=Preferences.Default.Get("theme","system"),
                         awake=Preferences.Default.Get("awake",false),
                         haptic=Preferences.Default.Get("haptic",false),
@@ -214,6 +232,9 @@ public class Dashboard:ContentPage
                 case "plan":
                     using(var planJob=new CancellationTokenSource()){
                     planning.Add(planJob);
+#if EG_AI
+                    if(p.TryGetProperty("aiPreview",out var mark)&&mark.ValueKind==JsonValueKind.True)aiPreview=planJob;
+#endif
                     var planToken=planJob.Token;
                     try{
                     result=op switch {
@@ -222,7 +243,12 @@ public class Dashboard:ContentPage
                         "timeline"=>await Task.Run(()=>WorkshopApi.Timeline(p,planToken),planToken),
                         _=>await Task.Run(()=>WorkshopApi.Routes(p,planToken),planToken)
                     };
-                    }finally{planning.Remove(planJob);}
+                    }finally{
+#if EG_AI
+                        if(aiPreview==planJob)aiPreview=null;
+#endif
+                        planning.Remove(planJob);
+                    }
                     }
                     break;
                 default:throw new InvalidOperationException("不支持的操作");
