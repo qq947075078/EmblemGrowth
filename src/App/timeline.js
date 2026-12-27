@@ -15,7 +15,7 @@ function timelinePage(){
  return '<section class="card"><div class="line"><h2>分阶段培养</h2><span class="badge">独立试算</span></div>'+
  '<p>Lv.'+lv()+' · '+txt(stages[k.stage])+' · '+txt(protagonistRoutes[k.route||0])+' · 名声 '+k.fame+'</p>'+
  '<p class="hint">沿用已保存的权重、面板、资格和图鉴。当前预算 '+s.tickets+' 次，初 / 中 / 高 / 最上级证 '+(stock?stock.join(' / '):'未登记，按零张计算')+'，战象证 '+effectiveElephant()+'。</p>'+
- '<button class="text" onclick="go(7)">核对实际进度与配装 ›</button>'+
+ '<button class="text" onclick="go(7)">核对实际进度与配装 ›</button>'+examFilterEntry()+
  (s.timeline&&!s.goal?'<button class="text cta" id="tlFix" onclick="openFix()">实机升级不符？定位并重算 ›</button>':'')+
  (!k.stage?'<p class="note">先在配装里保存当前篇章、主角和名声。</p></section>':
  (points.length!==(t?.points.length||0)?'<p class="note">已略过到达或经过的节点。请先在配装中核对实际篇章、名声和资格，再从当前种子重算。</p>':'')+

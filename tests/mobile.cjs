@@ -376,6 +376,128 @@ const run=async()=>{
    console.log('PASS Lv.20 to 22, ambiguity, conflict, panels, keep and rollback',fixture);
    return;
   }
+  if(process.argv.includes('--exam-filter')){
+   await page.setViewportSize({width:320,height:640});
+   const target=await page.evaluate(async()=>{
+    // A trial profile with no private quest log must keep inheriting branch tasks.
+    Object.assign(s,{seed:1,verified:true,goal:null,tickets:3,levels:6,swaps:3,trial:true,
+     kit:{...draftKit(),stage:2,route:1,fame:8},limits:{stock:[2,2,2,0],tier:0}});
+    currentBranch().questLog=['supply8'];
+    archive.files.push({...clone(s),id:uid('p'),trial:false,nick:'同分支对照'});
+    await save();
+    const result=await rpc('timeline',{basis:outfitInput(atlasKit(draftKit())),end:lv()+6,points:[],smartChanges:3,unlimited:false});
+    const first=result.rows.find(row=>row.threshold!=null).config.job;
+    go(2);
+    return {first,code:catalog.jobs[first].code,owned:s.kit.jobs}
+   });
+   const state=()=>page.evaluate(()=>({seed:s.seed,kit:s.kit,tickets:s.tickets,limits:s.limits,done:s.done,
+    privateLog:Object.hasOwn(s,'questLog'),branchLog:currentBranch().questLog,other:archive.files[1]}));
+   const before=await state();
+   assert(!before.privateLog);
+   const disk=()=>db.prepare('SELECT data FROM saves WHERE id=1').get().data;
+   const original=disk();
+   const exclusions=()=>page.evaluate(()=>s.atlasExcluded||[]);
+   const button=i=>'#p9Modal button[data-exclude-job="'+i+'"]';
+   const show=async(scope='#route')=>{
+    await page.click(scope+' .examForecast [data-exam-filter]');
+    await page.waitForSelector('#p9Modal[open] #examFilterSave')
+   };
+   const apply=async(scope='#route')=>{
+    await page.click('#examFilterSave');
+    await page.waitForSelector('#p9Modal',{state:'hidden'});
+    await page.waitForSelector(scope+' .examForecast [data-exam-filter]')
+   };
+   const suggested=async(scope='#route')=>page.locator(scope+' .examForecast [data-exam-job="'+target.first+'"]').count();
+   const plan=async()=>{
+    await page.evaluate(()=>go(2));
+    await page.waitForSelector('#route .examForecast [data-exam-filter]')
+   };
+   await page.waitForSelector('#route .examForecast [data-exam-filter]');
+   assert.equal(await suggested(),1);
+   await show();
+   assert(await page.isDisabled('#examFilterSave'));
+   for(const j of target.owned)assert.equal(await page.locator(button(j)).count(),0);
+   assert.equal(await page.getAttribute(button(target.first),'aria-pressed'),'false');
+   await page.click(button(target.first));
+   assert.equal(await page.getAttribute(button(target.first),'aria-pressed'),'true');
+   assert(await page.evaluate(()=>el('p9Modal').scrollWidth<=el('p9Modal').clientWidth+1));
+   await check('p37-exam-filter');
+   await page.click('#p9Modal > .line button');
+   assert.deepEqual(await exclusions(),[]);
+   assert.equal(disk(),original);
+   await show();
+   assert.equal(await page.getAttribute(button(target.first),'aria-pressed'),'false');
+   await page.click(button(target.first));
+   db.exec("CREATE TRIGGER fail_filter BEFORE INSERT ON saves BEGIN SELECT RAISE(ABORT,'save failed'); END");
+   await page.click('#examFilterSave');
+   await page.waitForFunction(()=>!savingAction&&el('p9Modal').open&&!el('examFilterSave').disabled);
+   assert.deepEqual(await exclusions(),[]);
+   assert.equal(disk(),original);
+   assert.equal(await page.getAttribute(button(target.first),'aria-pressed'),'true');
+   db.exec('DROP TRIGGER fail_filter');
+   await apply();
+   assert.deepEqual(await exclusions(),[target.code]);
+   assert.equal(await suggested(),0);
+   assert.deepEqual(await state(),before);
+   console.log('PASS exam filter skips a default candidate, protects existing qualifications, cancels and retries failed writes');
+
+   await page.reload();await page.waitForSelector('#nextButton');
+   await plan();
+   assert.deepEqual(await exclusions(),[target.code]);
+   assert.deepEqual(await state(),before);
+   assert.equal(await suggested(),0);
+   await show();
+   assert.equal(await page.getAttribute(button(target.first),'aria-pressed'),'true');
+   await page.click('#examFilterReset');
+   assert.deepEqual(await exclusions(),[target.code]);
+   assert.equal(await page.getAttribute(button(target.first),'aria-pressed'),'false');
+   await apply();
+   assert.deepEqual(await exclusions(),[]);
+   assert.equal(await suggested(),1);
+   assert.deepEqual(await state(),before);
+   console.log('PASS exam filter persists per profile and reset restores the original forecast without changing inventory or quest history');
+
+   await page.click('#morePlan');await page.click('#openWizard');await page.click('#wsRunBtn');
+   await page.waitForSelector('#wsOutput .examForecast [data-exam-filter]');
+   assert.equal(await suggested('#wsOutput'),1);
+   await show('#wsOutput');
+   await page.click(button(target.first));await apply('#wsOutput');
+   assert.deepEqual(await exclusions(),[target.code]);
+   assert.equal(await suggested('#wsOutput'),0);
+   assert.deepEqual(await state(),before);
+   await plan();await page.click('#morePlan');await page.click('#openAtlas');await page.click('#atlasJobs');
+   const skip='#atlasList [data-skip="'+target.first+'"]';
+   assert(await page.isChecked(skip));
+   await page.click(skip);await page.click('#atlasSave');
+   await page.waitForSelector('#p9Modal',{state:'hidden'});
+   assert.equal((await state()).privateLog,false,'exclusions alone must not detach inherited tasks');
+   assert.deepEqual(await state(),before);
+   await plan();
+   assert.deepEqual(await exclusions(),[]);
+   assert.equal(await suggested(),1);
+   await page.click('#morePlan');await page.click('#openAtlas');await page.click('#atlasJobs');
+   assert(!(await page.isChecked(skip)));
+   assert.deepEqual(errors,[]);
+   console.log('PASS workshop and job atlas share ordinary job exclusions with smart planning');
+   await page.click('#p9Modal > .line button');
+   await page.evaluate(()=>go(9));
+   await page.click('[data-add-exam="0"]');
+   await page.waitForFunction(()=>manualDraft.report?.totalExams===1);
+   await page.click('[data-cmp-lv="0"]');await page.check('#manualShowUnowned');
+   const pick='[data-pick-one="'+target.first+'"]';
+   await page.click(pick);
+   await page.waitForFunction(j=>manualDraft.report?.rows.some(row=>row.config?.job===j),target.first);
+   await page.click('#manualCmpTools [data-exam-filter]');
+   await page.click(button(target.first));await page.click('#examFilterSave');
+   await page.waitForSelector('#p9Modal',{state:'hidden'});
+   await page.waitForFunction(()=>manualDraft.report?.allOwned&&manualDraft.gear[0]===null);
+   assert.equal(await page.locator(pick).count(),0);
+   assert.equal(await page.evaluate(()=>manualDraft.waits[0]),1);
+   assert.deepEqual(await exclusions(),[target.code]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS manual comparison drops a newly excluded preview job and keeps planned exam skips');
+   return
+  }
   if(process.argv.includes('--smart')){
    const result=await page.evaluate(async()=>{
     s.seed=1;s.verified=true;s.goal=null;s.tickets=3;s.levels=6;s.swaps=3;

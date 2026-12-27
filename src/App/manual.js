@@ -250,7 +250,7 @@ function paintManual(d,r){
    const {countText,itemsHtml}=renderManualCmpItems(d,r,row.levelIndex);
    const hasFilter=!!(d.cmpQuery||d.cmpTier||d.cmpMust.length||d.cmpScope!=='all'||d.cmpSort!=='score');
    html+='<div class="manualCmp" id="manualCmpTools">'+
-    '<div class="line" style="flex-wrap:wrap;gap:6px"><label class="check7" style="margin:4px 0"><input id="manualShowUnowned" type="checkbox" '+(d.includeUnowned?'checked':'')+' onchange="toggleManualUnowned(this.checked)">显示未取得合法职业（仅预览对照）</label>'+
+    '<div class="line" style="flex-wrap:wrap;gap:6px"><label class="check7" style="margin:4px 0"><input id="manualShowUnowned" type="checkbox" '+(d.includeUnowned?'checked':'')+' onchange="toggleManualUnowned(this.checked)">显示未取得职业（仅预览）</label>'+examFilterEntry()+
     '<span class="badge" id="manualCmpCount">'+countText+'</span></div>'+
     '<div class="cmpControls">'+
      '<div class="line" style="gap:6px"><input id="manualCmpQuery" type="search" placeholder="搜索职业或坐骑名…" aria-label="搜索职业或坐骑名" value="'+txt(d.cmpQuery||'')+'" oninput="setManualCmpFilter({cmpQuery:this.value})">'+

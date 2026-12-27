@@ -45,8 +45,15 @@ public static class ProgressRules
         int target=tier switch {0=>5,1=>20,2=>35,3=>45,_=>0};
         return (target-level) switch {<=0=>100,1=>50,2=>32,3=>18,4=>8,5=>2,_=>0};
     }
-    public static bool Eligible(Input p,int job,bool exam=false)
+    // A provisional exam does not grant the qualification or require weapon rank data.
+    internal enum JobUse { Confirmed, Smart, ManualExam, ActualExam }
+
+    public static bool Eligible(Input p,int job,bool exam=false)=>
+        Eligible(p,job,exam?JobUse.ManualExam:JobUse.Confirmed);
+
+    internal static bool Eligible(Input p,int job,JobUse use)
     {
+        bool exam=use is JobUse.ManualExam or JobUse.ActualExam;
         var d=GrowthRateMasterData.Default;
         var k=p.Kit;
         if(job<0||job>=d.ClassRoster.Length||k.Route is <0 or >4||k.Fame is <0 or >99)return false;
@@ -69,7 +76,10 @@ public static class ProgressRules
         }
         if(owned)return !exam;
         if(tier<0||tier==5&&p.Level<35)return false;
-        // The exam form separately requires explicit eligibility, item and chance checks.
-        return exam||k.Excluded?.Contains(c.Id)!=true&&(unlocked||k.Confirmed?.Contains(job)==true);
+        // An exclusion is a planning preference. Never prevent recording a real exam.
+        if(use==JobUse.ActualExam)return true;
+        if(k.Excluded?.Contains(c.Id)==true)return false;
+        if(use==JobUse.Smart&&tier<=3&&Rule(c.Id)==null)return true;
+        return exam||unlocked||k.Confirmed?.Contains(job)==true;
     }
 }

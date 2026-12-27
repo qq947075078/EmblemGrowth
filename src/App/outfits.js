@@ -53,7 +53,8 @@ function outfits(){
  '<details id="rigOptions"><summary>必涨属性与权重</summary><div class="must">'+names.map((n,i)=>'<button id="need'+i+'" aria-pressed="'+k.required.includes(i)+'" onclick="needStat(this)">'+n+'</button>').join('')+'</div><div class="grid stats">'+names.map((n,i)=>input('rw'+i,n,s.weights[i],0,100)).join('')+'</div></details>'+
  '<details id="resources"><summary>篇章、考试与证书库存</summary>'+select('stage','当前篇章',stages,k.stage)+select('protagonist','主角路线',protagonistRoutes,k.route||0)+
  '<div class="grid two">'+input('fame','名声',k.fame,0,99)+input('budget7','考试预算',s.tickets,0,40)+input('elephant','战象兵专用证',k.elephant,0,999)+'</div>'+
- '<details id="access"><summary id="accessCount"></summary><p class="hint">单独勾选已在实机核对技能、剧情、物品和合格率的可报考职业。图鉴已解锁的职业自动参与全职业试算，可在图鉴中排除。这里只供试算，不授予资格。跨线共享职业解锁，名声和角色资格各线独立。换篇章或主角后请重新核实。舞者在前两部由蕾达任务取得，请在已取得清单登记。</p><div id="accessJobs"></div><details><summary>查看排除原因</summary><div id="accessLocked"></div></details></details>'+
+  '<div class="line examControls"><small>智能考证默认武器熟练度足够</small>'+examFilterEntry()+'</div>'+
+ '<details id="access"><summary id="accessCount"></summary><p class="hint">智能考证会自动比较符合条件的普通职业。这里的勾选用于全职业试算和分阶段培养，不会授予资格。图鉴任务解锁的职业也参与试算。排除名单优先，换篇章或主角后请核对任务解锁。</p><div id="accessJobs"></div><details><summary>查看排除原因</summary><div id="accessLocked"></div></details></details>'+
  '<p class="hint">第三部按无保底推演。请按游戏填写当前库存和本次考试保底。普通证按目标阶位扣除。</p></details>'+
  '<div id="rigLimits">'+optionsPanel()+'</div>'+
  '<div class="grid two"><button id="saveKit" class="secondary" onclick="saveKit()">保存清单</button><button class="primary" id="rankKit" onclick="rankKit(true)">零消耗比较</button></div><div id="kitNote" role="status"></div></section>'+
@@ -321,11 +322,13 @@ function progressDraft(){
 }
 function updateProgress(){
  const k=progressDraft(),parts=[],locked=[];
+ const filter=el('rig').querySelector('[data-exam-filter]');
+ if(filter)filter.textContent=examFilterText(k);
  catalog.jobs.forEach((j,i)=>{
   if(k.jobs.includes(i)||j.certificate<0)return;
   const block=jobBlock(j,k);
   const task=questUnlocked(j,k,atlasLog(s))?'图鉴任务已完成 · '+j.gate.task:j.gate?.task||(j.certificate===6?'核对唯一物品和 100% 合格率':'');
-  const name=txt(j.name);
+  const name=txt(j.name)+(s.atlasExcluded?.includes(j.code)?'（已排除）':'');
   const transferable=k.stage>0&&k.stage<=2&&j.certificate===2&&localUnlockBlocked(j,k)&&!questUnlocked(j,k,atlasLog(s));
   const inherited=transferable?'<label class="check7"><input type="checkbox" data-inherited="'+i+'" '+(k.inherited?.includes(i)?'checked':'')+' onchange="setAccess(this,\'inherited\','+i+')">已从其他主角继承解锁</label>':'';
   if(block&&!transferable){locked.push(name+' · '+block+(task?' · '+txt(task):''));return}

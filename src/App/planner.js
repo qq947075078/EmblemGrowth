@@ -119,11 +119,11 @@ function readEffectiveLimits(){
 function plan(){
  if(s.goal)return activeGoal();
  if(s.seed==null)return '<div class="card"><h2>先确定当前种子</h2><p class="hint">可以录入连续升级推算，也可以直接填写已知种子。</p><button class="primary cta" onclick="go(1)">前往反解</button></div>';
- return '<div class="card"><div class="line"><h2>培养路线</h2>'+seedBadge(true)+'</div><p class="hint">当前种子 '+s.seed+'　·　Lv.'+lv()+'</p><div id="planCounts">'+counts()+'</div><button class="text" onclick="editExamProgress()">'+(s.kit?.stage?txt(stages[s.kit.stage])+' · 名声 '+s.kit.fame+' · 核对考证条件 ›':'设置篇章与名声，开启考证建议 ›')+'</button>'+
+ return '<div class="card"><div class="line"><h2>培养路线</h2>'+seedBadge(true)+'</div><p class="hint">当前种子 '+s.seed+'　·　Lv.'+lv()+'</p><div id="planCounts">'+counts()+'</div><div class="line examControls"><button class="text" onclick="editExamProgress()">'+(s.kit?.stage?txt(stages[s.kit.stage])+' · 名声 '+s.kit.fame+' · 核对考证条件 ›':'设置篇章与名声，开启考证建议 ›')+'</button>'+examFilterEntry()+'</div>'+
  (lv()<99?'<div id="options" oninput="invalidate()"><div class="grid two">'+input('levels','规划级数',Math.min(s.levels,99-lv()),1,99-lv())+input('tickets','最多考试次数',s.tickets,0,40)+'</div>'+extras()+optionsPanel()+coachPanel('w')+'<details><summary>调整九项权重 · 同分优先少考试</summary><div class="grid stats">'+names.map((n,i)=>input('w'+i,n,s.weights[i],0,100)).join('')+'</div></details></div><button class="primary cta" onclick="preview(true)">重新规划</button>':'已达满级')+
  (s.done.length?'<button class="text" onclick="undo()">撤回上一步</button>':'')+'</div><div id="route"></div>'
 }
-async function preview(change=false){
+async function preview(change=false,showResult=false){
  let req=++activeId;
  if(!change){
    animalsForAlt(true);
@@ -177,11 +177,11 @@ async function preview(change=false){
     if(!await commitAction(next,'调整规划前',false)){invalidate();return}
     el('planCounts').innerHTML=counts();
     document.querySelectorAll('#options details').forEach(x=>x.open=false);
-    requestAnimationFrame(()=>{if(req===activeId)el('route')?.scrollIntoView({block:'start'})});
  }
  planned=route;planned.invRev=invRev;planned.pool=pool||null;planned.afterFirst=report.afterFirst||null;
  lastPlanView={...report,forecast,opening,pool:pool||null};
- paintPlannedRoute()
+ paintPlannedRoute();
+ if(change||showResult)requestAnimationFrame(()=>{if(req===activeId)el('route')?.scrollIntoView({block:'start'})})
 }
 function paintPlannedRoute(){
  if(!lastPlanView||!el('route'))return;
@@ -385,7 +385,7 @@ function freePage(){
  const k=draftKit(),max=99-lv();
  return '<section class="card" id="freeForm" oninput="clearFree()"><div class="line"><h2>∞ 无限制规划</h2><span class="badge">只读试算</span></div>'+
  '<p class="hint">Lv.'+lv()+' · '+txt(stages[k.stage])+' · '+(s.limits?.stats?'沿用面板与封顶':'未启用面板封顶')+'。不限考试次数、证书和换职次数，不改存档。</p>'+
- '<p class="hint">'+txt(protagonistRoutes[k.route||0])+' · 名声 '+k.fame+' · 已登记 '+k.jobs.length+' 职业。试算仍检查角色、篇章与解锁条件。考试前请核实技能和专用物品。</p>'+(!s.goal?'<button class="text" onclick="go(7)">核对主角路线与可报考清单 ›</button>':'')+
+ '<p class="hint">'+txt(protagonistRoutes[k.route||0])+' · 名声 '+k.fame+' · 已登记 '+k.jobs.length+' 职业。试算仍检查角色、篇章与解锁条件。考试前请核实技能和专用物品。</p>'+(!s.goal?'<button class="text" onclick="go(7)">核对主角路线与可报考清单 ›</button>'+examFilterEntry():'')+
  '<div class="grid two">'+input('freeLevels','规划级数',Math.min(max,s.levels||5),1,max)+
  '<label>职业范围<select id="freeScope"><option value="all">已取得、可报考及图鉴解锁</option><option value="kit">已取得职业</option><option value="current">仅当前配置</option></select></label></div>'+
  '<div class="segments" id="freeModes"><button aria-pressed="true" onclick="freeMode(false)">按权重</button><button aria-pressed="false" onclick="freeMode(true)">按属性目标</button></div>'+
@@ -786,7 +786,7 @@ async function useProgress(){
   if(s!==d.owner||a.activeProfileId!==s.id||syncDraft!==d)return false;
   const f={...fresh(),...c,unit:s.unit,unitKey:s.unitKey,nick:('续算 · '+who(s)).slice(0,40),
    trial:true,seed:m.seed,origin:'manual',verified:false,base:r.level,position:'end',levels:Math.min(5,99-r.level),
-   floor:r.floor,weights:s.weights.slice(),tickets:0,swapMode:'none',swaps:0,
+   floor:r.floor,weights:s.weights.slice(),atlasExcluded:(s.atlasExcluded||[]).slice(),tickets:0,swapMode:'none',swaps:0,
    kit:{jobs:[c.job],mounts:c.animal?[{id:c.animal,bond:c.bond}]:[],stage,route,fame,levels:1,minimum:0,required:[],elephant:0},
    limits:caps?{stats:m.stats,caps,tier:0,stock:null,minimums:zero()}:null};
   a.files.push(f);a.activeProfileId=f.id;a.index=a.files.length-1
@@ -860,7 +860,8 @@ async function examForecast(levels,tickets,weights,limits,changes,valid,onOpenin
  const k=atlasKit(draftKit());
  if(!k.stage)return onOpening?'':'<button class="text" onclick="editExamProgress()">设置篇章与名声，比较新职业收益 ›</button>';
  const context='Lv.'+lv()+' · '+txt(stages[k.stage])+' · 名声 '+k.fame;
- const head='<div class="line"><b>考证转职建议</b><button class="text" onclick="editExamProgress()">'+context+' ›</button></div>';
+ const head='<div class="line examControls"><b>考证转职建议</b>'+examFilterEntry()+'</div>'+
+  '<div class="examAssumption"><button class="text" onclick="editExamProgress()">'+context+' ›</button><span>默认武器熟练度足够</span></div>';
  if(!tickets||!changes)return head+'<small>考试或换职次数为 0，未比较新职业。</small>';
  if(!weights.some(Boolean))return head+'<small>请至少设置一项属性权重。</small>';
  const basis={...outfitInput(k),weights,tickets,limits};
@@ -869,7 +870,7 @@ async function examForecast(levels,tickets,weights,limits,changes,valid,onOpenin
  if(!valid())return '';
  const exams=best.rows.flatMap((r,i)=>r.threshold==null?[]:[{...r,i}]);
  const caution='<small>最多换职 '+changes+' 次 · '+(limits?.stock?'按库存扣算':'未登记普通证，仅限考试次数')+' · '+(best.limited?'近似搜索':'在候选中比较')+'</small>';
- if(!exams.length)return head+'<p>本次未找到更合算的考证路线。</p>'+caution;
+ if(!exams.length)return head+'<p>本次未找到更合算的考证路线。下方跳过考试不指定职业，若无法考试请把预算设为 0。</p>'+caution;
  const owned=await rpc('timeline',{...args,ownedOnly:true});
  if(!valid())return '';
  const diff=best.score-owned.score;
@@ -880,12 +881,12 @@ async function examForecast(levels,tickets,weights,limits,changes,valid,onOpenin
  if(first.i&&onOpening)onOpening({...opening,afterFirst:best.afterFirst});
  const rows=best.rows.map((r,i)=>{
   const j=catalog.jobs[r.config.job];
-  return '<li>Lv.'+(basis.level+i)+'　'+(r.threshold!=null?'考取 '+txt(j.name)+'（'+(tiers[j.certificate]||'战象兵')+'证 ×1，合格率至少 '+r.threshold+'%'+(r.ceiling<100?'，等级上限 '+r.ceiling+'%':'')+'） → ':'')+txt(description(r.config))+' 升级<small>'+fmt(r.step.gains)+'</small></li>';
+  return '<li'+(r.threshold!=null?' data-exam-job="'+r.config.job+'"':'')+'>Lv.'+(basis.level+i)+'　'+(r.threshold!=null?'考取 '+txt(j.name)+'（'+(tiers[j.certificate]||'战象兵')+'证 ×1，合格率至少 '+r.threshold+'%'+(r.ceiling<100?'，等级上限 '+r.ceiling+'%':'')+'） → ':'')+txt(description(r.config))+' 升级<small>'+fmt(r.step.gains)+'</small></li>';
  }).join('');
  return head+'<p><b>Lv.'+(basis.level+first.i)+' 考取 '+txt(catalog.jobs[job].name)+'</b> · 合格率至少 '+first.threshold+'%</p>'+
   (first.i?'<small>本级先用 '+txt(description(opening.config))+' 升级 · '+gainHtml(opening.step.gains)+'</small>':'')+
  '<p>相对只换已取得职业，加权得分 '+owned.score+' → '+best.score+'（+'+diff+'）</p><small>'+deltas.join('　')+'</small>'+
   '<details><summary>查看 '+levels+' 级路线 · 考试 '+best.exams+' 次 · 换职 '+best.changes+' 次</summary><ol>'+rows+'</ol></details>'+caution+
-  '<small>按通过后立即换职试算，不含考试保底。请核对任务、技能和合格率。下方为独立方案。</small>'+
+  '<small>按通过后立即换职试算，不含考试保底。请核对游戏合格率。下方独立方案中的跳过考试不指定职业。</small>'+
   (!first.i?'<button class="secondary cta" onclick="checkSuggestedJob('+job+')">核对本次考试 ›</button>':onOpening?'<button class="secondary cta" onclick="confirmForecastLevel()">核对本级涨点 ›</button>':'');
 }

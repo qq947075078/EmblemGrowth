@@ -247,9 +247,11 @@ public static class ManualPlanner
             list.Add(new(cfg,st.Gains,items,pts,sc,pts-chosenPoints,sc-chosenScore,owned,active,cur));
         }
 
-        // Always include current & chosen & all owned kit combos first
+        // Old hand-edited rows remain replayable, but their excluded jobs must not
+        // re-enter the comparison list through the current selection.
         AddCandidate(basis.Current.Job,basis.Current.Animal,basis.Current.Bond,true);
-        AddCandidate(chosen.Job,chosen.Animal,chosen.Bond,IsOwned(kit,basis.Current,chosen.Job,chosen.Animal,chosen.Bond));
+        if(kit.Jobs.Contains(chosen.Job)||ProgressRules.Eligible(basis,chosen.Job,exam:true))
+            AddCandidate(chosen.Job,chosen.Animal,chosen.Bond,IsOwned(kit,basis.Current,chosen.Job,chosen.Animal,chosen.Bond));
         foreach(int jobId in kit.Jobs)
         {
             if(!ProgressRules.Eligible(basis,jobId))continue;
@@ -264,7 +266,7 @@ public static class ManualPlanner
             {
                 if(kit.Jobs.Contains(jobId))continue;
                 var j=Data.ClassRoster[jobId];
-                if(!AllowedForUnit(unit,j,kit.Stage)||!ProgressRules.Eligible(basis,jobId,true))continue;
+                if(!AllowedForUnit(unit,j,kit.Stage)||!ProgressRules.Eligible(basis,jobId,exam:true))continue;
                 AddCandidate(jobId,"",0,false);
                 foreach(var m in kit.Mounts)
                     if(j.CanDeploy(Data.Animals[m.Id]))AddCandidate(jobId,m.Id,m.Bond,false);

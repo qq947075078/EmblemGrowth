@@ -156,7 +156,7 @@ public static class WorkshopApi
     static OutfitPlanner.Config ResolveAt(OutfitPlanner.Input p,OutfitPlanner.Config c,int level)=>
         OutfitPlanner.Resolve(p,c.Job,string.IsNullOrEmpty(c.Animal)?null:new(c.Animal,c.Bond),level);
 
-    internal static OutfitPlanner.Config[] BuildPlanPool(OutfitPlanner.Input p,bool includeAll)
+    internal static OutfitPlanner.Config[] BuildPlanPool(OutfitPlanner.Input p,bool includeAll,bool smart=false)
     {
         var data=GrowthRateMasterData.Default;
         var unit=data.UnitRoster[p.Unit];
@@ -171,8 +171,9 @@ public static class WorkshopApi
         var list=new List<OutfitPlanner.Config>{ResolveAt(p,cur,p.Level)};
         var seen=new HashSet<(int,string,int)>{(cur.Job,cur.Animal,cur.Animal==""?0:cur.Bond)};
         IEnumerable<int> jobs=includeAll?Enumerable.Range(0,data.ClassRoster.Length):p.Kit.Jobs;
+        var use=smart?ProgressRules.JobUse.Smart:ProgressRules.JobUse.Confirmed;
         foreach(int j in jobs){
-            if(!Legal(j)||!ProgressRules.Eligible(p,j))continue;
+            if(!Legal(j)||!ProgressRules.Eligible(p,j,use))continue;
             void Add(OutfitPlanner.Mount? mount){
                 if(seen.Add((j,mount?.Id??"",mount?.Bond??0)))
                     list.Add(OutfitPlanner.Resolve(p,j,mount,p.Level));

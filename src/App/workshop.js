@@ -905,7 +905,7 @@ function workshopPage(){
      '<details class="wsFold"><summary>分阶段毕业属性目标（选填）</summary><div class="grid stats">'+names.map((n,i)=>'<label>'+n+'<input type="number" inputmode="numeric" id="wsStT'+i+'" min="0" max="999" value="'+(w.stagedTargets[i]||'')+'"><span class="wsHardChk"><input type="checkbox" id="wsStHard'+i+'" '+(w.stagedHard.includes(i)?'checked':'')+'>必达</span></label>').join('')+'</div></details>'+
      wsPointsEditorHtml(w):'')+
     weightBox+
-    '<div class="wsQuickLinks"><button type="button" class="text" onclick="go(7)">配装与篇章 ›</button><button type="button" class="text" onclick="openAtlas()">职业图鉴 ('+atlasLog(s).length+'/17) ›</button></div>'+
+    '<div class="wsQuickLinks"><button type="button" class="text" onclick="go(7)">配装与篇章 ›</button><button type="button" class="text" onclick="openAtlas()">职业图鉴 ('+atlasLog(s).length+'/17) ›</button>'+examFilterEntry()+'</div>'+
    '</details>'+
    '<button type="button" class="primary cta" id="wsRunBtn" onclick="runWorkshop()">生成推荐培养路线</button>'+
    '<div id="wsStatus" class="hint" role="status"></div></section>';

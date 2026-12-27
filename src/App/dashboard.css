@@ -758,6 +758,26 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
 .examForecast small{margin-top:6px}
 .examForecast li{padding:7px 0;border-bottom:1px solid var(--line)}
 .examForecast ol{padding-left:20px}
+.examControls,.examAssumption{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:3px 8px}
+.examAssumption{color:var(--soft);font-size:12px}
+.examAssumption button.text,.examControls button.text{font-size:13px;min-height:38px}
+button.text[data-exam-filter]{padding:5px 10px;background:var(--wash);border-radius:9px;min-height:38px;font-size:13px}
+#p9Modal:has(#examFilterChoices){width:min(95vw,560px);padding:14px 16px;scroll-padding-bottom:65px}
+#p9Modal:has(#examFilterChoices) .line button{flex:none}
+#examFilterChoices h3{color:var(--soft);font-size:13px;margin:13px 0 6px}
+#examFilterChoices details{margin:10px 0}
+.examJobGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:6px}
+.examJobGrid button{display:flex;align-items:center;gap:5px;min-width:0;min-height:46px;padding:6px;font-size:14px;line-height:1.3;text-align:left;overflow-wrap:anywhere;color:var(--ink);background:var(--wash);border:1px solid var(--line);border-radius:10px}
+.examJobGrid .jobIcon{width:25px;height:25px}
+#examFilterChoices .examJobGrid button[aria-pressed=true]{color:var(--brass);border-color:currentColor;background:var(--paper)}
+.examJobGrid button[aria-pressed=true] .jobIcon{filter:grayscale(1)}
+.examJobGrid button[aria-pressed=true]::after{content:'×';margin-left:auto;font-size:19px;line-height:1}
+#examFilterActions{margin:10px 0 0;padding:9px 0 0;bottom:0}
+#examFilterActions button{font-size:14px;padding:8px 10px;min-height:44px}
+#examFilterError:empty{display:none}
+#examFilterError{color:var(--brass)}
+@media(max-width:375px){.examJobGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.examJobGrid button{font-size:13px}.examJobGrid .jobIcon{width:22px;height:22px}}
+
 
 #syncForm h3{margin:18px 0 8px;font-size:16px;color:var(--leaf)}
 #syncForm [hidden]{display:none}

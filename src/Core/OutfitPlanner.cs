@@ -121,7 +121,7 @@ public static class OutfitPlanner
         var k=p.Kit;
         var job=Job(exam.Job);
         int tier=Certificate(job);
-        if(!exam.Unlocked||!ProgressRules.Eligible(p,exam.Job,true)||k.Stage==0||!Allowed(unit,job,k.Stage)||k.Jobs.Contains(exam.Job)||tier<0||
+        if(!exam.Unlocked||!ProgressRules.Eligible(p,exam.Job,ProgressRules.JobUse.ActualExam)||k.Stage==0||!Allowed(unit,job,k.Stage)||k.Jobs.Contains(exam.Job)||tier<0||
             exam.Chance is <1 or >100||p.Tickets<=0)
             throw new ArgumentException("请确认游戏内可以报考、合格率大于零，且仍有次数");
         if(k.Stage<=2&&(tier==1&&k.Fame<4||tier==2&&k.Fame<8))

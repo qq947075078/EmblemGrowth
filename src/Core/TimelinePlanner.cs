@@ -148,14 +148,8 @@ internal static class TimelinePlanner
             byte floor=stage>=3?(byte)0:p.Floor;
             if(m!=null||level==p.Level||level is 35 or 45){
                 var input=p with {Level=level,Floor=floor,Kit=k with {Stage=stage,Fame=fame,Confirmed=confirmed.ToArray()}};
-                // Ordinary classes can be recommended provisionally. Never infer task,
-                // special-item or unique qualifications from fame alone.
-                if(smart&&!request.OwnedOnly){
-                    var candidates=Enumerable.Range(0,roster.Length)
-                        .Where(j=>tiers[j] is >=0 and <=3 && ProgressRules.Rule(roster[j].Id)==null);
-                    input=input with {Kit=input.Kit with {Confirmed=confirmed.Union(candidates).ToArray()}};
-                }
-                var rawPool=WorkshopApi.BuildPlanPool(input,!request.OwnedOnly);
+                // Keep provisional candidates separate from player-confirmed qualifications.
+                var rawPool=WorkshopApi.BuildPlanPool(input,!request.OwnedOnly,smart);
                 choices=DeduplicateChoices(rawPool,rawPool[0]);
                 rolls=new FastChoiceRoll[choices.Length];
                 configIds=new int[choices.Length];

@@ -121,6 +121,7 @@ var known="010100010 100110111 111111011 010000110 110111111 010100110 111001010
 GoalChecks.Run(Check,rates,known);
 OutfitChecks.Run(Check,rates);
 MountGrowthChecks.Run(Check);
+ExamPreferenceChecks.Run(Check,rates);
 TrainingChecks.Run(Check,rates);
 ManualChecks.Run(Check,rates,known);
 OcrChecks.Run(Check,rates);
