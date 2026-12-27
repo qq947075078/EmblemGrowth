@@ -3,7 +3,7 @@
 let wardrobe=null;
 const stages=['按原档案 · 仅比较','第一部','第二部','第三部 · 第 1 区间','第三部 · 第 2–3 区间','第三部 · 第 4 区间起'];
 const skillNames=['','战车兵之道 35','战车兵之道 45','战象兵之道 45'];
-function liveFloor(){return s.kit?.stage>=3?0:s.floor}
+function liveFloor(profile=s){return profile.kit?.stage>=3?0:profile.floor}
 function restrictMounts(k){return k?.stage===1&&[2,3,4].includes(k.route)}
 function mountAllowed(a,unit,k){
  return !restrictMounts(k)||!!a?.firstPartOwner&&a.firstPartOwner===catalog.units[unit]?.portrait
@@ -31,12 +31,12 @@ function allowedJob(job,stage){
  return !(job.femaleOnly&&!u.female||job.mountType&&u.footOnly)&&
   (!stage||!([3,4].includes(job.certificate)&&stage<4||job.certificate===6&&stage<5))
 }
-function draftKit(){
- const a=rawCurrent(s),k=clone(s.kit||{jobs:[],mounts:[],levels:1,minimum:0,required:[],stage:0,fame:0,elephant:0});
+function draftKit(profile=s){
+ const a=rawCurrent(profile),k=clone(profile.kit||{jobs:[],mounts:[],levels:1,minimum:0,required:[],stage:0,fame:0,elephant:0});
  if(!k.jobs.includes(a.job))k.jobs.push(a.job);
  if(a.animal&&!k.mounts.some(m=>m.id===a.animal))k.mounts.push({id:a.animal,bond:a.bond});
- k.levels=Math.min(k.levels,99-lv());
- if(isSharedActive(s))k.elephant=effectiveElephant(s);
+ k.levels=Math.min(k.levels,99-levelOf(profile));
+ if(isSharedActive(profile))k.elephant=effectiveElephant(profile);
  return k
 }
 function outfits(){
@@ -280,6 +280,7 @@ async function finishExam(passed){
   if(id!==activeId||p!==wardrobe.exam||s!==wardrobe.profile)return;
   const base=kitState(p);
   const before={...remember(true),kit:p.kit,weights:p.weights,limits:p.limits,tickets:p.tickets,skips:0,txId:null,sharedSpend:null};
+  before.record={job:e.job,passed};
   const mismatch=passed!==(e.chance>=e.threshold);
   const next={...base,verified:!!s.verified&&!mismatch,origin:mismatch?'mismatch':s.origin,seed:e.next,kit:e.kit,limits:e.limits,tickets:p.tickets-1,done:[...s.done,before]};
   if(mismatch)delete next.matchStreak;

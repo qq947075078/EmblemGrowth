@@ -20,7 +20,7 @@ function usableSpare(profile,spare){
 function buildPlanRpc(profile,opts){
  const mode=opts.swapMode??effectiveSwapMode(profile);
  const payload={
-  seed:profile.seed,floor:liveFloor(),
+  seed:profile.seed,floor:liveFloor(profile),
   levels:opts.levels,tickets:opts.tickets,weights:opts.weights,
   rates:current(profile).rates,limits:opts.limits,
   alternate:mode==='single'&&usableSpare(profile,opts.spare)?effectiveMount(opts.spare,profile.unit,profile.kit).rates:null,
@@ -117,7 +117,7 @@ function readEffectiveLimits(){
  }
 }
 function plan(){
- if(s.goal)return activeGoal();
+ if(s.goal)return activeGoal()+exportPlanButton();
  if(s.seed==null)return '<div class="card"><h2>先确定当前种子</h2><p class="hint">可以录入连续升级推算，也可以直接填写已知种子。</p><button class="primary cta" onclick="go(1)">前往反解</button></div>';
  return '<div class="card"><div class="line"><h2>培养路线</h2>'+seedBadge(true)+'</div><p class="hint">当前种子 '+s.seed+'　·　Lv.'+lv()+'</p><div id="planCounts">'+counts()+'</div><div class="line examControls"><button class="text" onclick="editExamProgress()">'+(s.kit?.stage?txt(stages[s.kit.stage])+' · 名声 '+s.kit.fame+' · 核对考证条件 ›':'设置篇章与名声，开启考证建议 ›')+'</button>'+examFilterEntry()+'</div>'+
  (lv()<99?'<div id="options" oninput="invalidate()"><div class="grid two">'+input('levels','规划级数',Math.min(s.levels,99-lv()),1,99-lv())+input('tickets','最多考试次数',s.tickets,0,40)+'</div>'+extras()+optionsPanel()+coachPanel('w')+'<details><summary>调整九项权重 · 同分优先少考试</summary><div class="grid stats">'+names.map((n,i)=>input('w'+i,n,s.weights[i],0,100)).join('')+'</div></details></div><button class="primary cta" onclick="preview(true)">重新规划</button>':'已达满级')+
@@ -220,7 +220,7 @@ function paintPlannedRoute(){
  el('route').innerHTML=(lastPlanView.forecast?'<section class="card examForecast">'+lastPlanView.forecast+'</section>':'')+'<div class="card result"><small>'+(lastPlanView.forecast?'原路线 · ':'')+(limited?'近似推荐　·　':'')+'下一个操作　/　Lv.'+lv()+'</small><h2>'+(a.exam?'参加 1 次资格考试':(a.alternate?'切换至 ':'使用 ')+title(a)+' 升级')+'</h2>'+stepEffect(a,cfgOf(a))+'<p>'+(a.exam?'预计通过所需合格率至少 '+a.pass+'%':gainHtml(a.gains))+'</p><div class="summary"><div>总涨点<i>+'+total(route.total)+'</i></div><div>直接升级<i>+'+total(baseline.total)+'</i></div><div>考试次数<i>'+count+'</i></div></div>'+(blocked?'<p>'+txt(blocked)+'</p><button class="cta secondary" onclick="go(7)">核对配装</button>':'<button class="cta secondary" onclick="advance()">'+(a.exam?'确认已考试':'实机涨点一致，确认升级')+'</button>')+'</div>'+
  panelReport(route,budget,limited,lastPlanView)+
  '<div class="card"><div class="line"><h2>操作顺序</h2><span class="badge">'+route.steps.length+' 步</span></div><p class="hint">'+stageHint+(blocked?'含未取得的配置，当前路线仅供试算。':'请按实机资格操作。')+'通过考试后会按填写的保底结算，再重新规划。切换配置本身不消耗种子。</p>'+
- statModeToggleHtml()+
+ exportPlanButton()+statModeToggleHtml()+
  (statListMode==='totals'&&!hasPanel?'<small class="hint" style="margin:4px 0 8px">未启用当前面板，总体数值显示自 Lv.'+lv()+' 起的累计增量（启用面板后显示真实总数值）。</small>':'')+
  '<div class="planStepList">'+stepCards+'</div>'+
  '<details><summary>九维累计与加权比较</summary>'+miniStatPills(route.total,true)+'<p style="margin-top:6px">路线得分 '+route.score+'　直接升级 '+baseline.score+'</p>'+
@@ -339,7 +339,10 @@ function settle(step,skips,passed,correction=false){
   }
   if(idx>0)next.swaps=Math.max(0,(s.swaps||0)-1)
  }else if(step.alternate&&!step.exam){next.current=s.spare;next.spare=current(s);next.swaps--}
- if(!step.exam)next.levels=Math.max(1,s.levels-1);
+ if(!step.exam){
+  before.record={job:current(next).job,gains:step.gains.slice()};
+  next.levels=Math.max(1,s.levels-1)
+ }
  const spend=used>0?{kind:skips?'align_exam':'exam',tier:special?4:(m?.tier??0),count:used,
   note:skips?'偏差补记 '+skips+' 次考试':(passed?'资格考试（通过）':'资格考试（未通过）')}:null;
  const cpNote=step.exam?(passed?'考试通过':'考试未通过'):skips?'偏差同步 Lv.'+(lv()+1):'升级至 Lv.'+(lv()+1);

@@ -72,7 +72,7 @@ public class Dashboard:ContentPage
                 v.Settings.AllowContentAccess=false;
                 v.Settings.BlockNetworkLoads=true;
                 var html=Read("app.html").Replace("/* dashboard.css */",Read("dashboard.css"));
-                foreach(var module in new[]{"limits.js","job-picker.js","bridge.js","archive.js","teams.js","roster.js","guide.js","profiles.js","planner.js","goals.js","outfits.js","atlas.js","timeline.js","training.js","manual.js","ocr.js","allocate.js","observe.js","workshop.js","dashboard.js"})
+                foreach(var module in new[]{"limits.js","job-picker.js","bridge.js","archive.js","teams.js","roster.js","guide.js","profiles.js","planner.js","goals.js","outfits.js","atlas.js","timeline.js","training.js","manual.js","ocr.js","allocate.js","observe.js","workshop.js","plan-export.js","dashboard.js"})
                     html=html.Replace($"<script src=\"{module}\"></script>","<script>"+Read(module)+"</script>");
                 browser.Source=new HtmlWebViewSource{BaseUrl="file:///android_asset/",Html=html};
             }
@@ -147,6 +147,7 @@ public class Dashboard:ContentPage
                 case "history":result=await Task.Run(archives.List);break;
                 case "snapshot":result=await Task.Run(()=>archives.Get(p.GetProperty("snapshot").GetInt64()));break;
                 case "export":result=await ArchiveFiles.Export(p.GetProperty("archive").GetRawText());break;
+                case "exportText":result=await ArchiveFiles.Export(p.GetProperty("text").GetString()!,true);break;
                 case "import":result=await ArchiveFiles.Import();break;
                 case "pickImages":result=await ArchiveFiles.PickImages();break;
                 case "manual":

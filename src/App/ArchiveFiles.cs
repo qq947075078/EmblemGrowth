@@ -21,15 +21,15 @@ internal static class ArchiveFiles
     private static PendingRequest? pending;
     private static PendingMultiRequest? pendingMulti;
 
-    public static async Task<bool> Export(string json)
+    public static async Task<bool> Export(string content, bool report = false)
     {
-        ArgumentNullException.ThrowIfNull(json);
-        var bytes = EncodeExport(json);
+        ArgumentNullException.ThrowIfNull(content);
+        var bytes = EncodeExport(content);
         var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var intent = new Intent(Intent.ActionCreateDocument)
             .AddCategory(Intent.CategoryOpenable)
-            .SetType(JsonMimeType)
-            .PutExtra(Intent.ExtraTitle, "纹章助手存档-" + timestamp + ".json")
+            .SetType(report ? "text/plain" : JsonMimeType)
+            .PutExtra(Intent.ExtraTitle, report ? "纹章助手记录与规划-" + timestamp + ".txt" : "纹章助手存档-" + timestamp + ".json")
             .PutExtra(Intent.ExtraLocalOnly, true);
 
         var (request, resolver) = StartPicker(ExportRequestCode, intent);
@@ -45,7 +45,7 @@ internal static class ArchiveFiles
             {
                 throw new IOException("已写入，但无法回读核验。请换一个本地位置导出", ex);
             }
-            if (!string.Equals(json, check, StringComparison.Ordinal))
+            if (!string.Equals(content, check, StringComparison.Ordinal))
                 throw new IOException("备份回读内容不一致，请换一个位置重新导出");
         }).ConfigureAwait(false);
         return true;

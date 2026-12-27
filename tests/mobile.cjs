@@ -11,7 +11,8 @@ const run=async()=>{
  const db=new DatabaseSync(path.join(out,'ui-'+Date.now()+'.sqlite'));
  db.exec('CREATE TABLE saves(id INTEGER PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE cursors(query TEXT UNIQUE NOT NULL,value TEXT NOT NULL)');
  let settings,screen=false,pulses=0;
- let backup, pickerMode='ok', releaseRead;
+ let backup, pickerMode='ok', releaseRead, textExport;
+ const pickedOps=[];
  db.exec('CREATE TABLE backups(id INTEGER PRIMARY KEY,reason TEXT,data TEXT)');
  const app=spawn(process.env.EG_DOTNET||'dotnet',[path.join(__dirname,'bin/Release/net10.0/Checks.dll'),'--bridge'],{windowsHide:true,stdio:['pipe','pipe','inherit']});
  const pending=[];let browser;
@@ -43,11 +44,13 @@ const run=async()=>{
    }
    if(op==='history')return db.prepare("SELECT id,reason,'测试快照' AS [when] FROM backups ORDER BY id DESC").all();
    if(op==='snapshot')return db.prepare('SELECT data FROM backups WHERE id=?').get(p.snapshot).data;
-   if(op==='export'||op==='import'){
+   if(op==='export'||op==='import'||op==='exportText'){
+    pickedOps.push(op);
     if(pickerMode==='delay')await new Promise(resolve=>{releaseRead=resolve});
-    if(pickerMode==='cancel')return op==='export'?false:null;
+    if(pickerMode==='cancel')return op==='import'?null:false;
     if(pickerMode==='fail')throw Error('模拟文件读写失败');
     if(op==='export'){backup=JSON.stringify(p.archive);return true}
+    if(op==='exportText'){textExport=p.text;return true}
    }
    if(op==='import')return backup;
    if(op==='settings'){settings={theme:p.theme,haptic:p.haptic,awake:p.awake};return null}
@@ -99,6 +102,162 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--transfer-ui')){
+   await page.evaluate(async()=>{
+    Object.assign(s,{demo:false,nick:'本机测试',origin:'unique',verified:true,matchStreak:2,seed:1805194780,levels:4,tickets:3,
+     done:[{seed:1266728945,exam:false,levels:5,tickets:3,origin:'unique',verified:true,matchStreak:2}],
+     kit:{...draftKit(),stage:1,route:2,fame:7},limits:{stock:[3,3,0,0],tier:0}});
+    archive.files.push({...clone(s),id:uid('p'),nick:'队友样例',seed:1,done:[],levels:2});
+    await save()
+   });
+   const disk=()=>db.prepare('SELECT data FROM saves WHERE id=1').get().data;
+   const snapshots=()=>db.prepare('SELECT reason,data FROM backups ORDER BY id').all();
+   const memory=()=>page.evaluate(()=>JSON.stringify(packArchive(archive)));
+   const before=disk(),live=await memory(),history=snapshots();
+   const unchanged=async()=>{
+    assert.equal(disk(),before);assert.equal(await memory(),live);assert.deepEqual(snapshots(),history);
+    assert.deepEqual(errors,[])
+   };
+   const pick=async(id,mode='ok')=>{
+    pickerMode=mode;textExport=null;
+    const count=pickedOps.length;
+    await page.click('#'+id);
+    await page.waitForFunction(()=>!pickingFile&&!Object.keys(pending).length);
+    assert.deepEqual(pickedOps.slice(count),[id==='appendFile'?'import':'exportText']);
+    if(mode!=='ok')assert.equal(textExport,null);
+    if(mode==='fail')assert.match(await page.innerText('#toast'),/模拟文件读写失败/);
+    await unchanged()
+   };
+   const verifyReport=team=>{
+    assert.match(textExport,/本机测试/);assert.match(textExport,/Lv\.8\s*→\s*9/);
+    assert.match(textExport,/1266728945\s*→\s*1805194780/);
+    assert.match(textExport,/自动规划/);assert.match(textExport,/Lv\.18\s*→\s*19/);
+    assert.doesNotMatch(textExport,/路线计算未完成/);
+    assert.equal(textExport.includes('队友样例'),team);
+    if(team)assert.match(textExport,/队友样例[\s\S]*Lv\.14\s*→\s*16/)
+   };
+   await click('更多');
+   for(const mode of ['cancel','fail','ok'])await pick('exportTeamText',mode);
+   verifyReport(true);
+   await click('规划');await page.waitForSelector('#exportPlanText:enabled');
+   for(const mode of ['cancel','fail','ok'])await pick('exportPlanText',mode);
+   verifyReport(false);
+   console.log('PASS team and individual text exports include observations, history and forecasts without modifying profiles on save, cancellation or failure');
+
+   await click('更多');
+   backup='{';
+   for(const mode of ['cancel','fail','ok']){
+    await pick('appendFile',mode);assert(!await page.isVisible('#dialog'))
+   }
+   assert.match(await page.innerText('#toast'),/格式错误/);
+   await page.waitForSelector('#toast',{state:'hidden'});
+   const incoming=JSON.parse(before);
+   incoming.files[incoming.index].nick='导入测试';incoming.files[1].nick='导入伙伴';
+   backup=JSON.stringify(incoming);
+   const preview=async()=>{
+    await pick('appendFile');await page.waitForSelector('#dialog[open]');
+    const message=await page.innerText('#dialog');
+    assert.match(message,/追加/);assert.match(message,/导入测试/)
+   };
+   await preview();await check('p38-append-preview');
+   await page.locator('#dialog').getByText('取消',{exact:true}).click();
+   await unchanged();
+   db.exec("CREATE TRIGGER append_fail BEFORE INSERT ON saves BEGIN SELECT RAISE(ABORT,'模拟追加写入失败'); END");
+   await preview();await page.click('#yes');
+   await page.waitForFunction(()=>!restoreBusy&&!Object.keys(pending).length);
+   assert.match(await page.innerText('#toast'),/模拟追加写入失败/);await unchanged();
+   db.exec('DROP TRIGGER append_fail');
+   console.log('PASS append cancellation, file picker error, invalid backup, preview rejection and transactional write failure leave memory, data and snapshots intact');
+
+   await preview();await page.click('#yes');
+   await page.waitForFunction(()=>tab===3&&!restoreBusy&&s.nick==='导入测试');
+   await page.waitForSelector('#toast',{state:'hidden'});
+   await check('p38-append-result');
+   const saved=snapshots();
+   assert.equal(saved.length,history.length+1);
+   assert.equal(saved.at(-1).reason,'追加导入前');assert.equal(saved.at(-1).data,before);
+   const verifyTeams=async()=>{
+    const data=JSON.parse(await memory());
+    const local=JSON.parse(live);
+    for(const field of ['files','branches','runs','checkpoints'])
+     assert.deepEqual(data[field].slice(0,local[field].length),local[field]);
+    assert.deepEqual(data.files.map(x=>x.nick),['本机测试','队友样例','导入测试','导入伙伴']);
+    const f=data.files[data.index];
+    assert.equal(data.runs.length,2);assert.equal(f.nick,'导入测试');assert.equal(data.activeRunId,f.runId);
+    assert.notEqual(data.activeRunId,data.files[0].runId);
+    assert.equal(f.seed,1805194780);assert.equal(f.rows.length,6);assert.equal(f.levels,4);
+    for(const item of [f,f.done[0],data.files[3]]){
+     assert.equal(item.origin,'import');assert(!item.verified);assert(item.matchStreak==null)
+    }
+    assert.deepEqual(errors,[])
+   };
+   await verifyTeams();await page.reload();await page.waitForSelector('#nextButton');await verifyTeams();
+   console.log('PASS append selects the imported team, preserves local verification and backup and resets external markers after reload');return
+  }
+  if(process.argv.includes('--merge-team')){
+   const checks=await page.evaluate(async()=>{
+    const base=archiveCopy(archive),br=base.branches[0],hero=base.files[0];
+    br.inventory={mode:'shared',stock:[4,1,0,0],elephant:0,confirmedAt:'test'};
+    br.questLog=['supply8'];
+    const tx=(id,kind,before,after,refTxId=null,undoneBy=null)=>({
+     id,kind,when:'test',profileName:'测试',profileId:hero.id,branchId:br.id,tier:0,delta:after-before,
+     before:{stock:[before,1,0,0],elephant:0},after:{stock:[after,1,0,0],elephant:0},note:'',refTxId,undoneBy
+    });
+    br.ledger=[tx('old','exam',5,4,null,'refund'),tx('refund','undo',4,5,'old'),tx('live','exam',5,4)];
+    Object.assign(hero,{seed:456,demo:false,verified:true,origin:'unique',matchStreak:2,atlasExcluded:[catalog.jobs[7].code],
+     done:[{seed:123,exam:true,tickets:4,levels:5,txId:'live',sharedSpend:{tier:0,count:1,elephant:0},verified:true,matchStreak:2}],
+     goal:{kind:'max',parts:[2],waits:[1,0],index:0,required:[],minimum:0},
+     kit:{jobs:[6,1],mounts:[],route:2,stage:1,fame:6,elephant:0,levels:1,minimum:0,required:[]}});
+    const historical={...clone(hero),id:'deleted',nick:'已删除成员',done:[],goal:null};
+    const cp={id:'cp1',runId:br.runId,branchId:br.id,profileId:hero.id,pinned:true,when:'test',reason:'测试',
+     ledgerCount:3,inventory:clone(br.inventory),profiles:[clone(hero),historical]};
+    base.checkpoints=[cp,{...cp,id:'cp2',profileId:'deleted'}];
+    base.branches.push({...clone(br),id:'sibling',kind:'trial',parentBranchId:br.id,sourceCheckpointId:'cp2',
+     ledger:br.ledger.map(t=>({...t,branchId:'sibling',profileId:'shadow'}))});
+    base.files.unshift({...clone(hero),id:'shadow',branchId:'sibling',trial:true,goal:null});
+    base.index=1;
+    const local=validateArchive(base),incoming=validateArchive(packArchive(base),true);
+    const original=JSON.stringify([local,incoming]);
+    const combined=mergeTeamArchive(local,incoming);
+    const repeated=mergeTeamArchive(combined,incoming);
+    const orig=combined.files[1],f=combined.files[combined.index],fork=combined.branches[3],b=combined.branches[2];
+    const snap=combined.checkpoints[2],other=combined.checkpoints[3];
+    const limits=[];
+    for(const [key,max] of [['runs',50],['branches',200],['checkpoints',500]]){
+     const candidate={...incoming,[key]:Array(max).fill(incoming[key][0])};
+     try{mergeTeamArchive(local,candidate);limits.push(false)}catch(e){limits.push(e.message.includes('超过上限'))}
+    }
+    try{mergeTeamArchive(local,{...incoming,files:[{...incoming.files[0],padding:'a'.repeat(EXPORT_BYTES)},incoming.files[1]]});limits.push(false)}
+    catch(e){limits.push(e.message.includes('8 MiB'))}
+    await rpc('save',{archive:packArchive(combined),reason:'追加导入测试'});
+    return {
+     unchanged:JSON.stringify([local,incoming])===original&&['files','branches','runs','checkpoints'].every(k=>
+      JSON.stringify(combined[k].slice(0,local[k].length))===JSON.stringify(local[k])),
+     active:combined.index===3&&combined.activeProfileId===f.id&&combined.activeBranchId===b.id&&combined.activeRunId===f.runId,
+     separation:orig.id!==f.id&&orig.verified&&orig.matchStreak===2&&!f.verified&&f.matchStreak==null&&f.origin==='import'&&
+      f.done[0].origin==='import'&&!f.done[0].verified&&orig.done[0].verified&&snap.profiles[0].origin==='import',
+     plans:f.goal.waits[0]===1&&f.kit.fame===6&&f.atlasExcluded[0]===catalog.jobs[7].code&&b.questLog[0]==='supply8',
+     refs:fork.parentBranchId===b.id&&fork.sourceCheckpointId===other.id&&other.profileId===other.profiles[1].id&&
+      other.profileId!=='deleted'&&other.profiles[0]===snap.profiles[0]&&snap.profileId===f.id&&snap.profiles[0].id===f.id,
+     ledger:f.done[0].txId===b.ledger[2].id&&f.id===b.ledger[2].profileId&&b.ledger[0].undoneBy===b.ledger[1].id&&
+      b.ledger[1].refTxId===b.ledger[0].id&&fork.ledger[2].id!==b.ledger[2].id&&combined.files[2].done[0].txId===fork.ledger[2].id,
+     repeated:new Set(repeated.runs.map(r=>r.name)).size===3&&new Set(repeated.files.map(x=>x.id)).size===6&&repeated.index===5,
+     limits:limits.every(Boolean)
+    }
+   });
+   for(const [key,value] of Object.entries(checks))assert(value,key);
+   console.log('PASS append preserves original verification, remaps branch, ledger and shared checkpoint references, handles repeats and limits');
+   await page.reload();await page.waitForFunction(()=>typeof s!=='undefined'&&s?.seed===456);
+   const undo=await page.evaluate(async()=>{
+    const mode=analyzeUndoConflict().mode;
+    const ok=await undoWithLedger();
+    return [mode,ok,s.seed,s.done.length,currentBranch().inventory.stock[0],archive.branches[0].inventory.stock[0],archive.files[1].done.length,archive.files[1].verified]
+   });
+   assert.deepEqual(undo,['shared_refund',true,123,0,5,4,1,true]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS appended shared purchase refunds only the imported branch after SQLite reload');
+   return
+  }
   if(process.argv.includes('--route-mount')){
    // Emulate a pre-rule save with a manually adjusted rate and a stored horse.
    const legacy=await page.evaluate(async()=>{
@@ -952,7 +1111,7 @@ const run=async()=>{
   console.log('PASS duplicate requests suppressed and delayed import discarded after navigation');
   pickerMode='ok';
   await page.click('#importFile');await page.waitForSelector('#dialog[open]');
-  assert.match(await page.innerText('#detail'),/重新核对种子/);
+  assert.match(await page.innerText('#detail'),/将替换全部档案.*导入的种子需重新核对/);
   await page.locator('#dialog').getByRole('button',{name:'取消'}).click();
   await assertUnchanged();
   console.log('PASS simulated picker cancel, I/O errors and canceled preview leave archive and snapshots unchanged');

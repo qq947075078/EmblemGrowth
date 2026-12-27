@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 纯离线种子反解、手动/自动凹点规划与全队培养助手**  
 *Air-Gapped Android RNG Seed Solver, Manual/Auto Growth Planner & Team Resource Optimizer for Fire Emblem: Fortune's Weave*
 
-[![Version](https://img.shields.io/badge/Version-v1.21.5-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.22.0-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Privacy-0%20Network%20Permissions%20%7C%20100%25%20Offline-d49436?style=flat-square)](#)
@@ -29,6 +29,13 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.22.0 · P38 换机与路线导出（本地版）
+
+- 换机时先在两端「更多 → 备份与恢复」各导出一份 JSON。再在新机点「追加导入 · 保留本机队伍」，选旧机备份，核对数量并确认一次。到「队伍」切换原周目和「导入 · …」。重复追加会创建另一份副本。只有打算覆盖全部档案时才用「替换导入」。
+- 在「更多」点「当前队伍 · TXT」可导出当前分支全部角色。在「记录」或「凹点 → 规划」可单独导出当前档案。TXT 供查阅，含升级、考试记录及按已保存条件计算的路线。恢复进度请使用 JSON。
+
+详见 [P38 操作与验收](docs/开发与验收_P38.md)。
 
 ## v1.21.5 · P37 手动排除考证职业（本地版）
 

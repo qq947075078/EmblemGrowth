@@ -371,6 +371,11 @@ function validateArchive(raw,external=false,detached=false){
   const txMap=branchLedgerMaps.get(x.branchId),usedTx=new Set();
   for(const step of x.done){
    state(step);valid(integer(step.skips??0,0,8));valid(seedOk(step.seed)&&typeof step.exam==='boolean');
+   if(step.record!=null){
+    const r=step.record;
+    valid(obj(r)&&integer(r.job,0,catalog.jobs.length-1)&&
+     (step.exam?typeof r.passed==='boolean'&&r.gains==null:array(r.gains,9,0,2)&&r.passed==null),'升级或考试明细异常')
+   }
    if(step.txId!=null){
     valid(idStr(step.txId),'操作流水引用异常');
     valid(!usedTx.has(step.txId)&&matchesSpend(x,step,txMap.get(step.txId)?.tx),'库存流水重复或与档案支出不符');
@@ -475,22 +480,53 @@ function reviewCleanup(){
  })
 }
 function backupPanel(rescue=false){
- return '<section class="card"><h2>备份与恢复</h2><p class="hint">保留最近 20 份变更前的全部档案。恢复会替换当前档案，操作前会自动留一份快照。关键节点可在「队伍 → 检查点」中长期标记保留。卸载前请导出 JSON。</p>'+(rescue?'':storagePanel())+
- '<div class="grid two">'+(rescue?'':'<button id="exportFile" class="secondary" onclick="exportFile()">导出备份</button>')+
- '<button id="importFile" onclick="importFile()">导入备份</button></div>'+
+ return '<section class="card"><h2>备份与恢复</h2>'+
+  (rescue?'<p class="hint">恢复前会自动保存快照。</p>':storagePanel()+
+   '<h3>换机与导出</h3><p class="hint">JSON 包含全部周目、队伍、记录、规划条件和检查点。TXT 只供阅读，按已保存的条件逐人计算路线。</p>'+
+   '<div class="grid two"><button id="exportFile" class="secondary" onclick="exportFile()">导出备份 · JSON</button>'+
+   '<button id="exportTeamText" class="secondary" onclick="exportReport(true,this)">当前队伍 · TXT</button></div>'+
+   '<h3>从 JSON 导入</h3><p class="hint">换机推荐追加导入，保留原队伍并新增独立周目。替换导入会覆盖全部档案。操作前自动保留快照，最多保留 20 份。</p>'+
+   '<button class="primary cta" id="appendFile" onclick="pickBackup(\'append\')">追加导入 · 保留本机队伍</button>')+
+  '<button class="text cta" id="importFile" onclick="importFile()">'+(rescue?'导入备份':'替换导入 · 覆盖全部档案')+'</button>'+
  '<button class="text cta" onclick="showHistory()" id="history">查看快照与恢复已删档案</button><div id="historyList"></div></section>'
 }
 // Keep the chooser and the ensuing document I/O single-flight. A file can
 // finish reading after the user has switched profiles or left the page.
 let pickingFile=false;
+function backupButtons(){
+ return ['importFile','appendFile','exportFile','exportTeamText','exportPlanText','exportHistoryText'].map(el).filter(Boolean)
+}
+async function exportReport(team,button){
+ if(pickingFile||restoreBusy||savingAction||busy)return toast('请等待当前操作完成');
+ const owner=archive,profile=s,id=activeId,buttons=backupButtons(),label=button.textContent;
+ pickingFile=true;
+ buttons.forEach(b=>b.disabled=true);
+ button.textContent='正在整理…';
+ try{
+  await writing;
+  const text=await buildTeamReport(team?branchProfiles():[profile]);
+  if(archive!==owner||s!==profile||id!==activeId||!button.isConnected)return toast('档案或页面已变化，请重新导出');
+  if(new TextEncoder().encode(text).byteLength>EXPORT_BYTES)throw Error('明细超过 8 MiB，请分角色导出');
+  if(await rpc('exportText',{text}))toast('记录与规划已导出')
+ }catch(err){toast(err.message||'明细导出失败，请重试')}
+ finally{
+  pickingFile=false;
+  button.textContent=label;
+  buttons.forEach(b=>b.disabled=false)
+ }
+}
+function exportPlanButton(){
+ return '<button class="text cta" type="button" id="exportPlanText" onclick="exportReport(false,this)">导出本档记录与规划 · TXT</button>'
+}
 async function pickBackup(op){
- if(pickingFile||restoreBusy)return;
- const origin=el('importFile');
- const buttons=[origin,el('exportFile')].filter(Boolean);
+ if(pickingFile||restoreBusy||savingAction)return;
+ const origin=el('importFile'),owner=archive;
+ const buttons=backupButtons();
  pickingFile=true;
  buttons.forEach(b=>b.disabled=true);
  try{
   if(op==='export'){
+   await writing.catch(()=>{});
    const wire=packArchive(validateArchive(archive));
    if(backupBytes(wire)>EXPORT_BYTES)throw Error('超过 8 MiB 导出上限，请先管理检查点');
    if(await rpc('export',{archive:wire}))toast('备份已导出');
@@ -498,10 +534,10 @@ async function pickBackup(op){
   }
   const text=await rpc('import');
   if(text==null)return;
-  if(origin!==el('importFile')||restoreBusy||el('dialog').open){
+  if(origin!==el('importFile')||owner!==archive||restoreBusy||savingAction||el('dialog').open){
    toast('页面已变更，请重新选择备份');return
   }
-  await reviewImport(text,true)
+  await reviewImport(text,true,op==='append')
  }catch(err){toast(err.message||'文件操作失败，请重新选择本地文件')}
  finally{
   pickingFile=false;
@@ -520,18 +556,26 @@ async function showHistory(){
   if(id)await reviewImport(await rpc('snapshot',{snapshot:Number(id)}),false)
  }
 }
-async function reviewImport(text,external){
- let target;
- try{target=validateArchive(text,external)}catch(err){return toast('未替换当前档案。'+(err instanceof SyntaxError?'备份格式错误':err.message))}
+async function reviewImport(text,external,append=false){
+ const original=archive;
+ let target,incoming;
+ try{
+  incoming=validateArchive(text,external);
+  target=append?mergeTeamArchive(original,incoming):incoming
+ }catch(err){return toast('未替换当前档案。'+(err instanceof SyntaxError?'备份格式错误':err.message))}
  const f=target.files[target.index];
- const title=external?'导入备份':'恢复快照';
- ask(title+'？','共 '+target.runs.length+' 个周目、'+target.branches.length+' 个分支、'+target.files.length+' 份档案，当前为「'+who(f)+'」Lv. '+levelOf(f)+'。将替换全部档案并保留替换前快照。'+(external?'导入后需重新核对种子。':''),async()=>{
-  if(restoreBusy)return;
+ const title=append?'追加导入':external?'导入备份':'恢复快照';
+ const preview=append?'本机 '+original.files.length+' 份档案全部保留。新增 '+incoming.runs.length+' 个周目、'+incoming.files.length+' 份档案和 '+incoming.checkpoints.length+' 个检查点。导入后打开「'+who(f)+'」Lv. '+levelOf(f)+'。重复导入会再创建副本。':
+  '共 '+target.runs.length+' 个周目、'+target.branches.length+' 个分支、'+target.files.length+' 份档案，当前为「'+who(f)+'」Lv. '+levelOf(f)+'。将替换全部档案并保留替换前快照。';
+ ask(title+'？',preview+(external?'导入的种子需重新核对。':''),async()=>{
+  if(restoreBusy||savingAction||archive!==original)return toast('当前档案已变化，请重新选择文件');
   restoreBusy=true;el('app').inert=true;
   try{
    await writing.catch(()=>{});
    await rpc('save',{archive:archivePayload(target),reason:title+'前'});
    writing=Promise.resolve();archive=target;s=f;discard();planned=null;
+   teamFilter='all';teamBatchMode=false;teamBatchIds.clear();
+   freeCheckpoint=null;freeSession=null;tlSession=null;wsState=null;manualDraft=null;lastPlanView=null;
    restoreBusy=false;go(3);toast(title+'成功')
   }catch(err){toast('未替换当前档案。'+err.message)}
   finally{restoreBusy=false;el('app').inert=false}
@@ -551,4 +595,89 @@ async function boot(){
   el('app').innerHTML='<div class="note">'+txt(err.message)+'</div>'+backupPanel(true);
   await showHistory()
  }
+}
+
+// Append a validated external archive as independent runs. Work on copies so
+// a failed preview/save cannot touch either the current team or the import.
+function mergeTeamArchive(local,incoming){
+ if(local?.schemaVersion!==ARCHIVE_VERSION||incoming?.schemaVersion!==ARCHIVE_VERSION)
+  throw Error('请先校验本机和导入档案');
+ for(const [key,max,title] of [['runs',50,'周目'],['branches',200,'分支'],['checkpoints',500,'检查点']])
+  if(local[key].length+incoming[key].length>max)throw Error('追加后'+title+'数量超过上限 '+max+'，本机档案未改动');
+ const out=archiveCopy(local),src=archiveCopy(incoming);
+ // A deleted member can still be referenced by a checkpoint or a ledger.
+ const used=new Set();
+ for(const a of [out,src]){
+  for(const r of a.runs)used.add(r.id);
+  for(const f of a.files)used.add(f.id);
+  for(const b of a.branches){
+   used.add(b.id);used.add(b.sourceCheckpointId);
+   for(const t of b.ledger){used.add(t.id);used.add(t.profileId)}
+  }
+  for(const cp of a.checkpoints){
+   used.add(cp.id);used.add(cp.profileId);
+   for(const f of cp.profiles)used.add(f.id)
+  }
+ }
+ let serial=0;
+ function remapper(kind){
+  const ids=new Map();
+  return old=>{
+   if(old==null)return old;
+   if(!ids.has(old)){
+    let id;
+    do{id=kind+'_in_'+(++serial).toString(36)}while(used.has(id));
+    ids.set(old,id)
+   }
+   return ids.get(old)
+  }
+ }
+ const run=remapper('run'),branch=remapper('br'),checkpoint=remapper('cp');
+ const names=new Set(out.runs.map(r=>r.name.trim()));
+ for(const r of src.runs){
+  r.id=run(r.id);
+  const base='导入 · '+r.name.trim();
+  for(let n=1;;n++){
+   const suffix=n===1?'':' ('+n+')';
+   r.name=base.slice(0,40-suffix.length).replace(/[\uD800-\uDBFF]$/,'')+suffix;
+   if(!names.has(r.name))break
+  }
+  names.add(r.name)
+ }
+ // Ledger IDs are only unique within a branch. Scope both historical member
+ // IDs and transaction IDs to their original branch before changing its ID.
+ const links=new Map();
+ for(const b of src.branches){
+  const profile=remapper('p'),tx=remapper('tx');
+  links.set(b.id,{profile,tx});
+  b.id=branch(b.id);b.runId=run(b.runId);
+  b.parentBranchId=branch(b.parentBranchId);
+  b.sourceCheckpointId=checkpoint(b.sourceCheckpointId);
+  for(const t of b.ledger){
+   t.id=tx(t.id);t.branchId=b.id;t.profileId=profile(t.profileId);
+   t.refTxId=tx(t.refTxId);t.undoneBy=tx(t.undoneBy)
+  }
+ }
+ const visited=new Set();
+ function mapProfile(f){
+  if(visited.has(f))return; // Several checkpoints can share one unpacked object.
+  visited.add(f);
+  const {profile,tx}=links.get(f.branchId);
+  f.id=profile(f.id);f.branchId=branch(f.branchId);f.runId=run(f.runId);
+  for(const step of f.done)if(step.txId!=null)step.txId=tx(step.txId)
+ }
+ for(const f of src.files)mapProfile(f);
+ for(const cp of src.checkpoints){
+  cp.profileId=links.get(cp.branchId).profile(cp.profileId);
+  cp.id=checkpoint(cp.id);cp.branchId=branch(cp.branchId);cp.runId=run(cp.runId);
+  for(const f of cp.profiles)mapProfile(f)
+ }
+ out.index=out.files.length+src.index;
+ for(const key of ['runs','branches','files','checkpoints'])out[key]=out[key].concat(src[key]);
+ const active=out.files[out.index];
+ out.activeRunId=active.runId;out.activeBranchId=active.branchId;out.activeProfileId=active.id;
+ out.recent=[...new Set([active.unitKey,...out.recent,...src.recent])].slice(0,12);
+ const checked=validateArchive(out,false,true);
+ if(backupBytes(packArchive(checked))>EXPORT_BYTES)throw Error('追加后备份超过 8 MiB，本机档案未改动');
+ return checked
 }
