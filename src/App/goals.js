@@ -1,9 +1,45 @@
 'use strict';
 const goalNames={save:'最省资源',balance:'综合推荐',max:'极限成长',perfect:'完美升级'};
 let comparison=null;
-function seedSource(){
- if(s.verified)return '全量唯一';
- return ({partial:'局部候选',multiple:'多候选试算',manual:'手动推测',import:'导入待核对',mismatch:'结果不符 · 待核对'})[s.origin]||'试算 · 待核对'
+// Only a unique full search sets verified. Player confirmations are separate evidence.
+function seedStatus(x=s){
+ if(x.seed==null)return 'none';
+ if(x.verified)return 'unique';
+ return x.matchStreak===2?'matched':'pending'
+}
+function needsSeedCheck(x){return seedStatus(x)==='pending'}
+function seedSource(x=s){
+ switch(seedStatus(x)){
+  case 'unique':return '已确认';
+  case 'matched':return '实机已验证';
+  case 'pending':return '待核对 '+(x.matchStreak||0)+'/2';
+  default:return '未反解'
+ }
+}
+function seedReason(x=s){
+ if(x.verified)return '全量反解只找到一个种子。';
+ if(x.matchStreak===2)return '你已连续确认两次实际升级与预测一致。两次吻合不能证明种子唯一。';
+ const reason={partial:'局部候选',multiple:'选中的候选',manual:'手动推测或续算',import:'导入后',mismatch:'结果有偏差，'};
+ return (reason[x.origin]||'当前种子')+'还需核对 '+(2-(x.matchStreak||0))+' 次升级。'
+}
+function seedBadge(interactive=false){
+ const label=seedSource(),chip='<span class="badge seedMark '+seedStatus()+'">'+label+(interactive?' ›':'')+'</span>';
+ return interactive?'<button type="button" class="seedHelp" aria-label="查看种子状态说明，'+label+'" onclick="showSeedHelp()">'+chip+'</button>':chip
+}
+function showSeedHelp(){
+ let guide='<p>'+seedReason()+'</p>';
+ if(needsSeedCheck(s)){
+  const level=lv(),left=2-(s.matchStreak||0);
+  const steps=Array.from({length:left},(_,i)=>'Lv.'+(level+i)+' → '+(level+i+1));
+  guide=level+left>99?'<p>剩余等级不足，无法完成两次核对。请以游戏结果为准。</p>':
+   '<p><b>接下来核对 '+steps.join('、')+'</b></p>'+
+   '<p>先看首页预测，再按相同配置在游戏中升一级。逐项对照九项涨点，完全一致才点「确认升级」。'+
+   (left===1?'再确认一级即可。':'连续两级吻合后显示「实机已验证」。')+'</p>';
+  if(s.origin==='mismatch')guide='<p>上次结果有偏差，请从当前进度重新核对。</p>'+guide
+ }
+ openP9Modal('种子状态 · '+seedSource(),guide+
+  '<p class="hint">助手不会读取游戏。考试、预览和找回进度时的补录不计次数。涨点不符时请暂停确认，检查职业、坐骑和漏记的考试。</p>'+
+  (s.trial?'<p class="hint">这是独立试算档。核对完成后仍保留原档，试算不会扣除正式队伍的共享库存。</p>':''))
 }
 function goalStatus(g){
  const segment=g.parts.findIndex((_,i)=>total(g.parts.slice(0,i+1))>g.index);
@@ -15,7 +51,7 @@ function activeGoal(){
  if(s.goal.manual)return activeManualBanner();
  if(s.goal.training)return activeTraining();
  const g=s.goal,done=g.index===g.waits.length;
- return '<section class="card"><div class="line"><h2>'+(g.outfit?'零消耗配装':goalNames[g.kind])+'</h2><span class="badge">'+seedSource()+'</span></div><p>'+goalStatus(g)+'</p><p class="hint">每级至少 '+g.minimum+' 项 · 必涨 '+(g.required.map(i=>names[i]).join('、')||'不限')+'<br>固定 '+txt(description(g.outfit||current(s)))+'，段内连续升级。</p>'+
+ return '<section class="card"><div class="line"><h2>'+(g.outfit?'零消耗配装':goalNames[g.kind])+'</h2>'+seedBadge()+'</div><p>'+goalStatus(g)+'</p><p class="hint">每级至少 '+g.minimum+' 项 · 必涨 '+(g.required.map(i=>names[i]).join('、')||'不限')+'<br>固定 '+txt(description(g.outfit||current(s)))+'，段内连续升级。</p>'+
  g.parts.map((n,i)=>{
   const start=total(g.parts.slice(0,i));
   return '<div class="row"><b>第 '+(i+1)+' 段</b><span class="grow">'+n+' 级</span><em>'+(start+n<=g.index?'已完成':g.waits[start]?'还需考 '+g.waits[start]+' 次':'直接升级')+'</em></div>'
@@ -30,7 +66,7 @@ function goals(){
  comparison=null;
  if(s.goal)return activeGoal();
  if(s.seed==null||lv()>=99)return plan();
- return '<section class="card" id="target" oninput="discardGoals()"><div class="line"><h2>每级目标</h2><span class="badge">'+seedSource()+'</span></div>'+
+ return '<section class="card" id="target" oninput="discardGoals()"><div class="line"><h2>每级目标</h2>'+seedBadge()+'</div>'+
  '<p class="hint">固定 '+txt(description(current(s)))+' · 必涨可多选，+2 只算一项。</p>'+
  '<div class="must">'+names.map((n,i)=>'<button id="must'+i+'" aria-pressed="false" onclick="toggleMust(this)">'+n+'<small>'+current(s).rates[i]+'%</small></button>').join('')+'</div>'+
  '<div class="grid two">'+input('minimum','最低涨项',5,0,9)+input('allowance','最多考试次数',s.tickets,0,40)+'</div>'+
@@ -72,8 +108,8 @@ function timeline(o){
 }
 function goalResults(p,r){
  const stock=p.limits?.stock?.[p.limits.tier],direct=r.direct;
- let html='<section class="card"><div class="line"><h2>收益对比</h2><span class="badge">'+seedSource()+'</span></div><p class="hint">Lv.'+lv()+' → '+(lv()+direct.gains.length)+' · '+p.parts.join(' + ')+' 级 · 可考 '+r.budget+' 次'+(stock==null?'':'（库存 '+stock+' 张）')+'</p>'+
- (!s.verified?'<div class="note">当前种子尚未全量确认。请先核对实机涨点。</div>':'')+
+ let html='<section class="card"><div class="line"><h2>收益对比</h2>'+seedBadge()+'</div><p class="hint">Lv.'+lv()+' → '+(lv()+direct.gains.length)+' · '+p.parts.join(' + ')+' 级 · 可考 '+r.budget+' 次'+(stock==null?'':'（库存 '+stock+' 张）')+'</p>'+
+ (needsSeedCheck(s)?'<div class="note">'+seedReason()+'请按游戏实际涨点确认。</div>':'')+
  (r.limited?'<div class="note">近似推荐 · 已裁剪面板分支，可能存在更省的路线。</div>':'')+
  '<details><summary>直接升级 · '+(direct.valid?'达标':'未达标')+'</summary>'+timeline(direct)+'</details><p>'+benefit(direct)+'</p>';
  if(r.impossible)return html+'<p class="note">当前条件不可达。请检查必涨属性是否为 0%、已封顶、剩余空间不足，或降低最低涨项。</p></section>';
@@ -139,6 +175,6 @@ async function nextGoal(id,profile){
  const a=o.first;
  planned={steps:[a],invRev};
  el('next').innerHTML='<h2>'+(a.exam?'还需考 '+g.waits[g.index]+' 次':'升级到 Lv.'+(lv()+1))+'</h2><p>'+(g.limited?'近似 · ':'')+goalNames[g.kind]+' · '+goalStatus(g)+'</p><p>'+
- (a.exam?(g.resourceTier===4?'消耗战象兵专用证 · ':'')+'本次通过门槛 '+a.pass+'% · 考后保持原配置':fmt(a.gains))+'</p>';
+ (a.exam?(g.resourceTier===4?'消耗战象兵专用证 · ':'')+'本次通过门槛 '+a.pass+'% · 考后保持原配置':gainHtml(a.gains))+'</p>';
  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>')
 }

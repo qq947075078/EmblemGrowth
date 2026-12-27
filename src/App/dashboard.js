@@ -229,7 +229,7 @@ function home(){
   heading='记录 Lv.'+lv()+' → '+(lv()+1);note='已记录 '+n+' 次，建议连续观察 5–6 次。期间保持配置不变，不参加考试。';label='记录本次升级'
  }
  const action=label?'<button id="nextButton" class="primary cta" onclick="'+(full&&h.total===1&&!ready&&!problem?'choosePosition(0)':label==='档案设置'?'setup()':'go('+dest+')')+'">'+label+'　→</button>':'';
- return '<section class="card focus"><div class="line"><span class="eyebrow">◆　下一步</span><span class="badge">'+(ready?seedSource():s.demo?'示例档案':'观测中')+'</span></div><div id="next" aria-live="polite"><h2>'+heading+'</h2><p>'+note+'</p>'+action+'</div>'+
+ return '<section class="card focus"><div class="line"><span class="eyebrow">◆　下一步</span>'+(ready?seedBadge(true):'<span class="badge">'+(s.demo?'示例档案':'观测中')+'</span>')+'</div><div id="next" aria-live="polite"><h2>'+heading+'</h2><p>'+note+'</p>'+action+'</div>'+
  (ready?counts():'')+'</section>'+
  (!ready?onboardStepperHtml()+'<details class="card" id="startGuide" '+(!s.demo&&!n?'open':'')+'><summary>第一次使用 · 从记录到升级</summary><p>① 核对当前职业、坐骑和起始等级。连续记录 5–6 次升级，期间不要换职或考试。</p><p>② 反解种子，按实际读档位置确认。已有种子可直接填写。</p><p>③ 先用固定职业规划，按首页提示操作，核对实机涨点后再确认。</p><button class="text" onclick="go(1)">已有种子，前往填写 ›</button></details>':'')+ratesGrid()+
  (ready?'<div class="dock" id="dock">'+undoButton()+'</div><div class="grid two homeQuickRow"><button class="secondary" onclick="go('+(s.goal?.manual?9:s.goal?.training?8:s.goal?6:2)+')">'+(s.goal?.manual?'查看手动路线':s.goal?.training?'查看培养路线':s.goal?'查看条件路线':'自动规划')+'</button><button class="secondary" onclick="go(9)">原始推演表</button></div>'+(lv()<99?'<button class="secondary cta homeWorkshopBtn" id="homeOpenWorkshop" onclick="go(12)">🧭 智能培养工作台 · 向导与多方案对比 ›</button>':''):s.demo?'<button class="secondary cta" onclick="create()">＋ 建立我的档案</button>':'<button class="secondary cta" onclick="go(1)">已有种子或提前反解</button>')
@@ -250,8 +250,8 @@ async function nextAction(){
   const nextCfg=report.pool?(report.pool[a.choiceIndex||0]||current(s)):(a.alternate?s.spare:current(s));
   const switched=report.pool?(a.choiceIndex||0)>0:!!a.alternate;
   const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(switched?'切换至 '+description(nextCfg)+' · ':'')+'升级到 Lv.'+(lv()+1);
-  const note=a.exam?'通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。':fmt(a.gains);
-  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+txt(note)+'</p>'+stepEffect(a,nextCfg);
+  const note=a.exam?txt('通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。'):gainHtml(a.gains);
+  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+note+'</p>'+stepEffect(a,nextCfg);
   planned=report.route;planned.invRev=invRev;planned.pool=report.pool||null;planned.afterFirst=report.afterFirst||null;
   const blocked=planRestriction(planned);
   if(blocked){

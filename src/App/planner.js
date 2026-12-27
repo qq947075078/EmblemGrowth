@@ -37,6 +37,9 @@ function buildPlanRpc(profile,opts){
 function modeTip(mode){
  return {none:'执行路线固定职业。另附最多换职 3 次的考证建议，仅供比较。',kit:s.kit?.jobs?.length>1?'仅从已取得的职业和坐骑中选择。':'尚未登记其他职业，请先到「配装」核实资格。',all:'比较已取得、已核实可报考和图鉴任务解锁的职业。未取得资格仅供试算。',single:'请在下方选择一组备选职业和坐骑。'}[mode]
 }
+function gainHtml(values){
+ return fmt(values).split('　').map(pair=>'<span class="gainPair">'+txt(pair)+'</span>').join('　')
+}
 function stepEffect(step,cfg){
  const from=description(current(s));
  if(!step.exam)return '<div class="stepEffect">'+txt(from)+' → '+txt(description(cfg||current(s)))+' · Lv.'+lv()+' → '+(lv()+1)+'</div>';
@@ -114,7 +117,7 @@ function readEffectiveLimits(){
 function plan(){
  if(s.goal)return activeGoal();
  if(s.seed==null)return '<div class="card"><h2>先确定当前种子</h2><p class="hint">可以录入连续升级推算，也可以直接填写已知种子。</p><button class="primary cta" onclick="go(1)">前往反解</button></div>';
- return '<div class="card"><div class="line"><h2>培养路线</h2><span class="badge">'+seedSource()+'</span></div><p class="hint">当前种子 '+s.seed+'　·　Lv.'+lv()+'</p><div id="planCounts">'+counts()+'</div><button class="text" onclick="editExamProgress()">'+(s.kit?.stage?txt(stages[s.kit.stage])+' · 名声 '+s.kit.fame+' · 核对考证条件 ›':'设置篇章与名声，开启考证建议 ›')+'</button>'+
+ return '<div class="card"><div class="line"><h2>培养路线</h2>'+seedBadge(true)+'</div><p class="hint">当前种子 '+s.seed+'　·　Lv.'+lv()+'</p><div id="planCounts">'+counts()+'</div><button class="text" onclick="editExamProgress()">'+(s.kit?.stage?txt(stages[s.kit.stage])+' · 名声 '+s.kit.fame+' · 核对考证条件 ›':'设置篇章与名声，开启考证建议 ›')+'</button>'+
  (lv()<99?'<div id="options" oninput="invalidate()"><div class="grid two">'+input('levels','规划级数',Math.min(s.levels,99-lv()),1,99-lv())+input('tickets','最多考试次数',s.tickets,0,40)+'</div>'+extras()+optionsPanel()+coachPanel('w')+'<details><summary>调整九项权重 · 同分优先少考试</summary><div class="grid stats">'+names.map((n,i)=>input('w'+i,n,s.weights[i],0,100)).join('')+'</div></details></div><button class="primary cta" onclick="preview(true)">重新规划</button>':'已达满级')+
  (s.done.length?'<button class="text" onclick="undo()">撤回上一步</button>':'')+'</div><div id="route"></div>'
 }
@@ -211,7 +214,7 @@ function paintPlannedRoute(){
  }).join('');
  const blocked=planRestriction(route);
  const stageHint=pool&&effectiveSwapMode(s)==='all'&&!s.kit?.stage?'未设置篇章，仅使用已取得资格。请在配装中核对篇章。':'';
- el('route').innerHTML=(lastPlanView.forecast?'<section class="card examForecast">'+lastPlanView.forecast+'</section>':'')+'<div class="card result"><small>'+(lastPlanView.forecast?'原路线 · ':'')+(limited?'近似推荐　·　':'')+'下一个操作　/　Lv.'+lv()+'</small><h2>'+(a.exam?'参加 1 次资格考试':(a.alternate?'切换至 ':'使用 ')+title(a)+' 升级')+'</h2>'+stepEffect(a,cfgOf(a))+'<p>'+(a.exam?'预计通过所需合格率至少 '+a.pass+'%':fmt(a.gains))+'</p><div class="summary"><div>总涨点<i>+'+total(route.total)+'</i></div><div>直接升级<i>+'+total(baseline.total)+'</i></div><div>考试次数<i>'+count+'</i></div></div>'+(blocked?'<p>'+txt(blocked)+'</p><button class="cta secondary" onclick="go(7)">核对配装</button>':'<button class="cta secondary" onclick="advance()">'+(a.exam?'确认已考试':'实机涨点一致，确认升级')+'</button>')+'</div>'+
+ el('route').innerHTML=(lastPlanView.forecast?'<section class="card examForecast">'+lastPlanView.forecast+'</section>':'')+'<div class="card result"><small>'+(lastPlanView.forecast?'原路线 · ':'')+(limited?'近似推荐　·　':'')+'下一个操作　/　Lv.'+lv()+'</small><h2>'+(a.exam?'参加 1 次资格考试':(a.alternate?'切换至 ':'使用 ')+title(a)+' 升级')+'</h2>'+stepEffect(a,cfgOf(a))+'<p>'+(a.exam?'预计通过所需合格率至少 '+a.pass+'%':gainHtml(a.gains))+'</p><div class="summary"><div>总涨点<i>+'+total(route.total)+'</i></div><div>直接升级<i>+'+total(baseline.total)+'</i></div><div>考试次数<i>'+count+'</i></div></div>'+(blocked?'<p>'+txt(blocked)+'</p><button class="cta secondary" onclick="go(7)">核对配装</button>':'<button class="cta secondary" onclick="advance()">'+(a.exam?'确认已考试':'实机涨点一致，确认升级')+'</button>')+'</div>'+
  panelReport(route,budget,limited,lastPlanView)+
  '<div class="card"><div class="line"><h2>操作顺序</h2><span class="badge">'+route.steps.length+' 步</span></div><p class="hint">'+stageHint+(blocked?'含未取得的配置，当前路线仅供试算。':'请按实机资格操作。')+'通过考试后会按填写的保底结算，再重新规划。切换配置本身不消耗种子。</p>'+
  statModeToggleHtml()+
@@ -238,7 +241,7 @@ function panelReport(route,budget,limited,detail){
 }
 function remember(exam){
  return {origin:s.origin||null,kit:s.kit||null,weights:s.weights,goal:s.goal||null,seed:s.seed,exam,levels:s.levels,tickets:s.tickets,current:s.current||null,spare:s.spare||null,swaps:s.swaps||0,swapMode:s.swapMode||null,
-  limits:s.limits||null,verified:!!s.verified}
+  limits:s.limits||null,verified:!!s.verified,matchStreak:s.matchStreak}
 }
 // A theoretical route may require a later unowned job. Block before even spending its first exam.
 function planRestriction(route){
@@ -279,7 +282,7 @@ function settle(step,skips,passed,correction=false){
  if(correction){
   if(s.goal||step.exam||step.alternate&&!usableSpare(s,s.spare))return toast('请先核对当前配装与目标');
  }else{
-  if(!planned)return;
+  if(!planned||step!==planned.steps[0])return;
   const blocked=planRestriction(planned);if(blocked)return toast(blocked)
  }
  if(s.goal&&(skips||step.alternate||step!==planned.steps[0]||step.exam!==(s.goal.waits[s.goal.index]>0)))return;
@@ -302,6 +305,10 @@ function settle(step,skips,passed,correction=false){
  m=Limits.apply(m,step,passed);
  if((s.limits||shared)&&!m)return toast('面板或库存无效，请重新规划');
  const next={...s,done:[...s.done,before],limits:m,seed:step.next,tickets:s.tickets-used};
+ // Only an explicit confirmation of the predicted level counts. Exams keep the streak.
+ if(correction||skips){
+  next.verified=false;next.origin='mismatch';delete next.matchStreak
+ }else if(!step.exam&&needsSeedCheck(s))next.matchStreak=(s.matchStreak||0)+1;
  if(special){
   m.stock=effectiveLimits(s).stock;
   next.kit={...s.kit,elephant:effectiveElephant(s)-used}
@@ -320,7 +327,6 @@ function settle(step,skips,passed,correction=false){
   }
  }
  if(!step.exam&&!correction&&planned.pool&&!skips){
-  if(step!==planned.steps[0])return;
   const idx=step.choiceIndex??0;
   next.current=clone(planned.afterFirst||planned.pool[idx]);
   if(s.kit){
@@ -334,6 +340,7 @@ function settle(step,skips,passed,correction=false){
   note:skips?'偏差补记 '+skips+' 次考试':(passed?'资格考试（通过）':'资格考试（未通过）')}:null;
  const cpNote=step.exam?(passed?'考试通过':'考试未通过'):skips?'偏差同步 Lv.'+(lv()+1):'升级至 Lv.'+(lv()+1);
  return commitProfileStep({nextProfile:next,reason:step.exam?'确认考试前':skips?'同步实机前':'确认升级前',spend,advancePage:true,checkpointReason:cpNote}).then(async ok=>{
+  if(ok&&next.matchStreak===2&&before.matchStreak===1)toast('连续两级涨点一致，已标记「实机已验证」');
   if(ok&&(step.exam||correction))await resumeTimeline(correction?'已同步升级与 '+skips+' 次漏记考试':passed?'考试通过，已应用实机补正':'已确认考试消耗');
   return ok
  })
@@ -361,7 +368,7 @@ async function findFix(){
  let label=description(step.alternate?s.spare:current(s));
  const lim=effectiveLimits(s);
  const charge=skips?(lim?.stock?'将扣除 '+txt(tlTiers[lim.tier])+'证 '+skips+' 张。':'将扣除 '+skips+' 次考试预算。'):'';
- box.innerHTML='<p>匹配到 '+skips+' 次考试后以 '+txt(label)+' 升级。下一种子 '+step.next+'。'+charge+'</p><button class="cta primary" id="sync">确认同步本次升级</button>';
+ box.innerHTML='<p>匹配到 '+skips+' 次考试后以 '+txt(label)+' 升级。同步后请重新核对两次升级。下一种子 '+step.next+'。'+charge+'</p><button class="cta primary" id="sync">确认同步本次升级</button>';
  el('sync').onclick=()=>{if(owner!==s||round!==fixRound)return;el('fix').close();settle(step,skips,false,true)}
  }catch(e){if(round===fixRound&&el('fix').open)el('matches').textContent=e.message}
 }
@@ -752,9 +759,9 @@ async function findProgress(){
    box.innerHTML+='<p class="hint">尚不能确定位置。'+hint+(r.count>6?' 仅显示前 6 个候选。':'')+'</p>';return
   }
   const next=r.matches[0].next;
-  if(next)box.innerHTML+='<p class="hint">继续观察可核对 Lv.'+end+' → '+(end+1)+' 的预测涨点（不计入续算）：'+fmt(next)+'</p>';
+  if(next)box.innerHTML+='<p class="hint">继续观察可核对 Lv.'+end+' → '+(end+1)+' 的预测涨点（不计入续算）：'+gainHtml(next)+'</p>';
   d.result={r,route,stage,fame,caps};
-  box.innerHTML+='<p class="hint">'+(end===now?'仅按考试次数定位，未用涨点验证。':'仅在所填范围与配置下唯一。')+'新建独立试算档，原档不变。需重新登记证书和其他资格。</p><button class="primary cta" id="useSync" onclick="useProgress()">从 Lv.'+r.level+' 开始试算</button>'
+  box.innerHTML+='<p class="hint">'+(end===now?'仅按考试次数定位，未用涨点验证。':'仅在所填范围与配置下唯一。')+'将新建独立试算档，原档不变。请重新登记证书和其他资格。续算后再连续核对两级涨点，即可标记为「实机已验证」。</p><button class="primary cta" id="useSync" onclick="useProgress()">从 Lv.'+r.level+' 开始试算</button>'
  }catch(e){if(d===syncDraft)box.textContent=e.message}
 }
 async function useProgress(){
@@ -823,7 +830,7 @@ function confirmForecastLevel(){
  const view=lastPlanView, original=planned, entry=view?.opening;
  if(!entry||!original||tab!==2||s.goal||s.seed!==entry.step.seed)return;
  const owner=s;
- ask('确认已按建议升级？',description(entry.config)+' · '+fmt(entry.step.gains)+'。确认后会按实际进度重新计算。',async()=>{
+ ask('确认已按建议升级？',description(entry.config)+' · '+fmt(entry.step.gains)+'。请先在游戏中升级，逐项核对涨点，一致后再确认。',async()=>{
   if(owner!==s||tab!==2||view!==lastPlanView||planned!==original||savingAction)return;
   const cfg=current(s),c=entry.config;
   const changed=cfg.job!==c.job||cfg.animal!==c.animal||cfg.bond!==c.bond;
@@ -861,7 +868,7 @@ async function examForecast(levels,tickets,weights,limits,changes,valid,onOpenin
   return '<li>Lv.'+(basis.level+i)+'　'+(r.threshold!=null?'考取 '+txt(j.name)+'（'+(tiers[j.certificate]||'战象兵')+'证 ×1，合格率至少 '+r.threshold+'%'+(r.ceiling<100?'，等级上限 '+r.ceiling+'%':'')+'） → ':'')+txt(description(r.config))+' 升级<small>'+fmt(r.step.gains)+'</small></li>';
  }).join('');
  return head+'<p><b>Lv.'+(basis.level+first.i)+' 考取 '+txt(catalog.jobs[job].name)+'</b> · 合格率至少 '+first.threshold+'%</p>'+
-  (first.i?'<small>本级先用 '+txt(description(opening.config))+' 升级 · '+fmt(opening.step.gains)+'</small>':'')+
+  (first.i?'<small>本级先用 '+txt(description(opening.config))+' 升级 · '+gainHtml(opening.step.gains)+'</small>':'')+
  '<p>相对只换已取得职业，加权得分 '+owned.score+' → '+best.score+'（+'+diff+'）</p><small>'+deltas.join('　')+'</small>'+
   '<details><summary>查看 '+levels+' 级路线 · 考试 '+best.exams+' 次 · 换职 '+best.changes+' 次</summary><ol>'+rows+'</ol></details>'+caution+
   '<small>按通过后立即换职试算，不含考试保底。请核对任务、技能和合格率。下方为独立方案。</small>'+

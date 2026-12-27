@@ -409,7 +409,7 @@ nav button.active:after{background:var(--accent);width:30px;left:calc(50% - 15px
 .memberInfo{display:grid;gap:3px;line-height:1.45}
 .memberInfo>small{font-size:12px}
 .memberStatus:before{content:"";display:inline-block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:0 6px 2px 1px}
-.memberStatus.needsReview{color:var(--brass)}
+.memberStatus.needsReview,.team .member .missingInfo{color:var(--brass)}
 .memberStatus.needsReview:before{border-radius:0;transform:rotate(45deg)}
 .memberStatus.onRoute{color:var(--leaf)}
 .memberStatus.onRoute:before{border-radius:0;clip-path:polygon(0 0,100% 50%,0 100%);width:8px;height:8px;margin-bottom:1px}
@@ -767,3 +767,16 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
 .squad .member,.quickRow{-webkit-touch-callout:none;user-select:none;touch-action:pan-y pinch-zoom}
 .member.holding,.quickRow.holding{outline:2px solid var(--leaf);outline-offset:-2px}
 #dialog #yes.deleteConfirm{background:#ac3933;color:white;border-color:transparent}
+
+/* Keep trial/official labels independent of the seed evidence. */
+button.seedHelp{border:none;background:transparent;min-height:40px;margin:-8px 0;padding:0 0 0 5px}
+.gainPair{display:inline-block;white-space:nowrap}
+.seedMark{font-weight:650;font-size:12px}
+.badge.seedMark.unique{color:#146049;background:#dff1e6}
+.badge.seedMark.matched{color:#205889;background:#e0effe}
+.night .badge.seedMark.unique{color:#abe6ca;background:#153d33}
+.night .badge.seedMark.matched{color:#b5dbff;background:#203e59}
+.memberStatus.unique{color:var(--leaf)}
+.memberStatus.matched{color:#205889}
+.night .memberStatus.matched{color:#b5dbff}
+.team .seedTip{margin:8px 0;line-height:1.55}

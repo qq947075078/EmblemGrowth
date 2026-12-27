@@ -886,7 +886,7 @@ function workshopPage(){
  if(!w.advanced){
   // Quick mode: streamlined 3-part card, advanced details collapsed by default
   formHtml='<section class="card wsCard" id="wsForm">'+
-   '<div class="line"><h2>培养工作台 · 快速规划</h2><span class="badge">'+seedSource()+'</span></div>'+
+   '<div class="line"><h2>培养工作台 · 快速规划</h2>'+seedBadge()+'</div>'+
    '<div class="wsHeroStrip"><div class="wsHeroInfo"><b>'+txt(who(s))+' · Lv.'+lv()+'</b><small>'+txt(description(current(s)))+' · '+txt(stages[k.stage])+' · 名声 '+k.fame+'</small><small>'+stockText+'</small></div>'+
    '<button type="button" class="secondary" onclick="quickProfiles()">换角</button></div>'+
    '<h3 class="wsStepTitle">① 选择培养目标</h3>'+goalCards+

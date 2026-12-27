@@ -99,6 +99,87 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--confidence')){
+   await page.setViewportSize({width:320,height:640});
+   const state=()=>page.evaluate(()=>[lv(),seedSource(),s.verified,s.trial,archive.files[0].seed]);
+   const checkTrial=async (level,label)=>assert.deepEqual(await state(),[level,label,false,true,1266728945]);
+   const homeReady=()=>page.waitForSelector('#dock #nextButton');
+   await page.evaluate(async()=>{
+    s.seed=1266728945;s.verified=true;go(2);openProgressSync();
+    el('syncLevel').value=21;el('syncMax').value=0;await findProgress()
+   });
+   await page.click('#useSync');await page.waitForSelector('#route .planStep');
+   await checkTrial(21,'待核对 0/2');
+   await page.locator('.seedHelp').first().click();
+   assert.match(await page.innerText('#p9ModalBody'),/Lv.21 → 22、Lv.22 → 23[\s\S]*九项涨点.*连续两级/);
+   await check('p35-help');await page.evaluate(()=>closeP9Modal());
+   await click('队伍');
+   assert.match(await page.innerText('#teamSummaryBar'),/待核对\s*1/);
+   assert.match(await page.locator('.memberStatus.unique').innerText(),/已确认/);
+   await page.click('[data-tf="unverified"]');assert.equal(await page.locator('.member').count(),1);
+   await page.locator('.member').evaluate(e=>e.scrollIntoView({block:'center'}));await check('p35-pending');await click('首页');await homeReady();
+   db.exec("CREATE TRIGGER streak_fault BEFORE INSERT ON saves BEGIN SELECT RAISE(ABORT,'写入失败'); END");
+   await page.click('#nextButton');await page.waitForFunction(()=>el('toast').textContent.includes('进度未保存'));
+   await checkTrial(21,'待核对 0/2');db.exec('DROP TRIGGER streak_fault');
+   await page.evaluate(()=>{const b=el('nextButton');b.click();b.click()});
+   await page.waitForFunction(()=>!savingAction&&s.done.length===1);
+   await checkTrial(22,'待核对 1/2');await page.reload();await homeReady();await checkTrial(22,'待核对 1/2');
+   const pairs=page.locator('#next .gainPair');
+   assert.equal(await pairs.count(),9);
+   assert(await pairs.evaluateAll(nodes=>nodes.every(n=>n.getBoundingClientRect().height<=parseFloat(getComputedStyle(n).lineHeight)+1)));
+   await check('p35-nine-gains');
+   await click('规划');await page.waitForSelector('#route .planStep');
+   await page.click('#route .result button');await page.waitForFunction(()=>!savingAction&&s.done.length===2);
+   await checkTrial(23,'实机已验证');
+   await page.reload();await homeReady();await checkTrial(23,'实机已验证');
+   await page.evaluate(()=>document.body.classList.add('night'));
+   await page.click('.focus .seedHelp');assert.match(await page.innerText('#p9ModalBody'),/不能证明种子唯一/);
+   await page.evaluate(()=>closeP9Modal());await check('p35-matched-night');
+   await click('队伍');assert.match(await page.innerText('#teamSummaryBar'),/待核对\s*0/);
+   await page.click('[data-tf="unverified"]');assert.equal(await page.locator('.member').count(),0);
+   await page.click('[data-tf="all"]');assert.equal(await page.locator('.memberStatus.matched').count(),1);
+   const validation=await page.evaluate(()=>{
+    const wire=JSON.stringify(packArchive(archive)),a=validateArchive(wire,true);
+    const all=a.files.concat(a.checkpoints.flatMap(c=>c.profiles)).flatMap(x=>[x,...x.done]);
+    const clean=all.every(x=>!x.verified&&!x.matchStreak);
+    const snapshots=validateArchive(wire).checkpoints.flatMap(c=>c.profiles).filter(x=>x.id===s.id);
+    const old=clone(s);delete old.matchStreak;old.done.forEach(t=>delete t.matchStreak);
+    const bad=archiveCopy(archive);bad.files[bad.index].matchStreak=3;
+    let rejected=false;try{validateArchive(bad)}catch{rejected=true}
+    return [clean,snapshots.map(x=>x.matchStreak),seedSource(old),needsSeedCheck(fresh()),rejected]
+   });
+   assert.deepEqual(validation,[true,[1,2],'待核对 0/2',false,true]);
+   await click('首页');await homeReady();
+   await page.evaluate(()=>settle(planned.steps[0],0,false,true));await homeReady();
+   await checkTrial(24,'待核对 0/2');await click('撤回上一步');await homeReady();await checkTrial(23,'实机已验证');
+   await click('撤回上一步');await homeReady();await checkTrial(22,'待核对 1/2');
+   await click('撤回上一步');await homeReady();await checkTrial(21,'待核对 0/2');
+   await page.click('#nextButton');await page.waitForFunction(()=>!savingAction&&s.done.length===1);
+   await page.evaluate(()=>{
+    s.kit={...s.kit,stage:1,route:1,fame:5};s.tickets=2;
+    s.limits={stats:zero(),caps:names.map(()=>99),stock:[0,2,0,0],minimums:zero(),tier:1};go(7)
+   });
+   const exam=async button=>{
+    await page.waitForSelector('[data-fit]');await page.click('#examMode');
+    await page.selectOption('#testJob','9');await page.fill('#chance7','100');
+    await page.check('#eligible7');await page.click('#review7');await page.waitForSelector('#pass7');
+    await checkTrial(22,'待核对 1/2');
+    await page.click(button);await page.waitForFunction(()=>!savingAction&&s.done.length===2)
+   };
+   await exam('#pass7');await checkTrial(22,'待核对 1/2');
+   await page.evaluate(()=>undo());await page.evaluate(()=>go(7));
+   await exam('#reject7');await checkTrial(22,'待核对 0/2');
+   await page.evaluate(()=>undo());await checkTrial(22,'待核对 1/2');
+   await page.evaluate(()=>{s.tickets=0;go(4)});await homeReady();
+   await page.click('#nextButton');await page.waitForFunction(()=>!savingAction&&s.done.length===2);
+   await checkTrial(23,'实机已验证');await homeReady();await page.click('#nextButton');
+   await page.waitForFunction(()=>!savingAction&&s.done.length===3);await checkTrial(24,'实机已验证');
+   assert.deepEqual(await page.evaluate(()=>{reset();return [seedSource(),s.matchStreak||0]}),['未反解',0]);
+   console.log('PASS P35 qualification preview, pass, unexpected failure, undo, streak cap and reset');
+   assert.deepEqual(errors,[]);
+   console.log('PASS P35 recovery, preview, help, failed save, double click, home + plan, reload, filters, import, legacy, checkpoint, correction and undo');
+   return
+  }
   if(process.argv.includes('--hold')){
    await click('队伍');
    const original=await page.evaluate(()=>s.id);

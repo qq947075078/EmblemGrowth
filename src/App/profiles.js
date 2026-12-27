@@ -1,5 +1,5 @@
 'use strict';
-function about(){return '<div class="card"><h3>纹章助手　1.21.2</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
+function about(){return '<div class="card"><h3>纹章助手　1.21.3</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
 function computePanelFromBase(profile,position){
  if(!profile?.baseStats||profile.baseStats.length!==9)return null;
  const out=profile.baseStats.slice();
@@ -127,7 +127,7 @@ function setup(add=false,focusSection=''){
     const changed=['base','unit','job','animal','bond','bonus','floor','rates'].some(k=>String(s[k])!==String(draft[k]));
     function commit(){
       ensureArchiveV2();
-      if(changed||add){draft.position="end";draft.goal=null;draft.kit=null;draft.origin=null;draft.verified=false;draft.limits=null;draft.current=null;draft.spare=null;draft.swaps=0;draft.rows=[];draft.done=[];draft.seed=null;draft.solved=null;draft.demo=false}
+      if(changed||add){draft.position="end";draft.goal=null;draft.kit=null;draft.origin=null;draft.verified=false;delete draft.matchStreak;draft.limits=null;draft.current=null;draft.spare=null;draft.swaps=0;draft.rows=[];draft.done=[];draft.seed=null;draft.solved=null;draft.demo=false}
       else if(draft.baseStats&&!draft.done?.length&&!draft.limits?.stats){
        const synced=computePanelFromBase(draft,draft.position||'end');
        if(synced)draft.limits={...(draft.limits||{stock:null,tier:0}),stats:synced,caps:draft.limits?.caps||Array(9).fill(99),minimums:draft.limits?.minimums||zero()}

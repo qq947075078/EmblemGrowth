@@ -14,7 +14,7 @@ function training(){
  const m=effectiveLimits(s),k=draftKit(),end=last?.end??Math.min(99,lv()+5);
  const cell=(id,label,val,min,max)=>'<input type="number" inputmode="numeric" id="'+id+'" aria-label="'+label+'" min="'+min+'" max="'+max+'" value="'+val+'">';
  const buttons=trainingTemplates.map(([n],i)=>'<button id="tpl'+i+'" onclick="fillTemplate('+i+')" aria-pressed="false">'+n+'</button>').join('');
- return '<section class="card" id="training" oninput="clearTraining(event)"><div class="line"><h2>培养目标</h2><span class="badge">'+seedSource()+'</span></div>'+
+ return '<section class="card" id="training" oninput="clearTraining(event)"><div class="line"><h2>培养目标</h2>'+seedBadge()+'</div>'+
  '<div class="grid two">'+input('endLevel','目标等级 · 当前 Lv.'+lv(),end,lv()+1,99)+input('trainBudget','最多考试次数',s.tickets,0,40)+'</div>'+
  '<div class="line"><h3>终局面板</h3><button class="text" onclick="go(7)">配装清单 · '+k.jobs.length+' 职业 ›</button></div>'+
  '<p class="hint">填好当前面板后可套用模板，再微调目标。留空的目标不参与计算。勾选必达后，仅能采用满足该项的路线。</p>'+
@@ -122,7 +122,7 @@ function trainingResults(p,r){
  const tr=(label,cell)=>'<tr><th>'+label+'</th>'+columns.map(([,k])=>'<td>'+cell(r[k])+'</td>').join('')+'</tr>';
  const over=names.filter((_,i)=>p.targets[i]>m.caps[i]);
  const miss=names.filter((_,i)=>b.missing[i]).map(n=>n+' '+b.missing[names.indexOf(n)]+' 点').join('、');
- let html='<section class="card"><div class="line"><h2>Lv.'+p.endLevel+' 终局对比</h2><span class="badge">'+seedSource()+'</span></div>'+
+ let html='<section class="card"><div class="line"><h2>Lv.'+p.endLevel+' 终局对比</h2>'+seedBadge()+'</div>'+
  '<p class="hint">'+r.configurations+' 组配装 · 可考 '+r.budget+' 次 · '+(m.stock?tiers[m.tier]+'证 '+m.stock[m.tier]+' 张':'未限制库存')+'</p>'+
  (r.limited?'<div class="note">近似推荐 · 已裁剪部分路线，可能存在更优解。</div>':'')+
  (over.length?'<div class="note">'+over.join('、')+'目标超过上限，请核对。</div>':'')+
@@ -170,7 +170,7 @@ function activeTraining(){
  const g=s.goal,t=g.training,parts=remainingParts(g),complete=!parts.length;
  let at=g.index;
  const branch={direct:'原装',free:'零考试',best:'推荐'}[t.branch];
- return '<section class="card"><div class="line"><h2>培养至 Lv.'+t.end+'</h2><span class="badge">'+seedSource()+'</span></div><p>'+branch+'路线 · '+goalStatus(g)+' · 剩余考试 '+total(g.waits)+' 次</p>'+
+ return '<section class="card"><div class="line"><h2>培养至 Lv.'+t.end+'</h2>'+seedBadge()+'</div><p>'+branch+'路线 · '+goalStatus(g)+' · 剩余考试 '+total(g.waits)+' 次</p>'+
  '<p class="hint">'+names.map((n,i)=>t.targets[i]?(t.hard.includes(i)?'◆ ':'')+n+' '+s.limits.stats[i]+' / '+t.targets[i]:'').filter(Boolean).join('　')+'</p>'+
  parts.map(n=>{const i=at,c=t.gear[i];at+=n;return '<div class="goalStep"><b>'+txt(description({...c,bond:wardrobeBond(c.animal)}))+'</b><p>'+(g.waits[i]?'先考 '+g.waits[i]+' 次 · ':'')+'连续升 '+n+' 级</p></div>'}).join('')+
  (!complete?'<button class="primary cta" onclick="go(4)">回首页执行下一步</button>':'')+
@@ -206,7 +206,7 @@ async function nextTraining(id,profile){
  planned={steps:[a],afterFirst:o.afterFirst,switching:o.switching,invRev};
  if(!a.exam)el('app').querySelector('.growth').outerHTML=ratesGrid(o.start);
  el('next').innerHTML='<h2>'+(a.exam?'还需考 '+g.waits[g.index]+' 次':'升级到 Lv.'+(lv()+1))+'</h2><p>'+
-  (a.exam?'通过门槛 '+a.pass+'% · 考后按原配置继续':(o.switching?'切换至 ':'保持 ')+txt(description(o.start))+' · '+fmt(a.gains))+'</p>'+
+  (a.exam?'通过门槛 '+a.pass+'% · 考后按原配置继续':(o.switching?'切换至 ':'保持 ')+txt(description(o.start))+' · '+gainHtml(a.gains))+'</p>'+
   '<small>'+(g.limited?'近似 · ':'')+'目标 Lv.'+t.end+' · '+goalStatus(g)+' · 预计缺口 '+o.gap+' 点</small>';
  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'配置、涨点一致，确认升级')+'</button>')
 }

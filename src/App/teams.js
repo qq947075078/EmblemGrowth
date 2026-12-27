@@ -247,7 +247,7 @@ function restoreProfileFromStep(profile,a,br,shared){
   spare:a.spare?clone(a.spare):null,
   swaps:a.swaps||0,swapMode:a.swapMode??profile.swapMode,
   limits:a.limits?clone(a.limits):null,
-  verified:a.verified??profile.verified,
+  verified:a.verified??profile.verified,matchStreak:a.matchStreak,
   seed:a.seed,
   tickets:a.tickets,
   levels:a.levels
@@ -690,14 +690,16 @@ function memberPlanHint(x,br){
  return {nextHint:'',shortage:0,stockNote:''};
 }
 function memberRouteLabel(x){
+ if(x.seed==null)return '未反解 · '+x.rows.length+' 次观测';
+ return seedSource(x)+' · '+(x.goal?memberGoalLabel(x):needsSeedCheck(x)?'可试算':'可规划')
+}
+function memberGoalLabel(x){
  if(x.goal?.training){
   const gap=memberGap(x);
   return '培养至 Lv.'+x.goal.training.end+(gap?' · 缺 '+gap+' 点':' · 已达标')
  }
  if(x.goal?.outfit)return '配装路线 · '+goalStatus(x.goal);
- if(x.goal)return goalNames[x.goal.kind]+' · '+goalStatus(x.goal);
- if(x.seed!=null)return x.verified?'已确认 · 可规划':'待核对 · 可试算';
- return x.rows.length+' 次观测'
+ return (x.goal.manual?'手动路线':goalNames[x.goal.kind])+' · '+goalStatus(x.goal)
 }
 function setTeamFilter(f){teamFilter=f;render()}
 function toggleTeamBatchMode(force){
@@ -728,7 +730,7 @@ function selectBatchFiltered(){
  const maxDel=Math.max(0,mates.length-1);
  const list=mates.filter(x=>{
   if(teamFilter==='active')return !!x.goal;
-  if(teamFilter==='unverified')return x.seed==null||!x.verified;
+  if(teamFilter==='unverified')return needsSeedCheck(x);
   if(teamFilter==='gap')return memberGap(x)>0;
   if(teamFilter==='missing')return memberMissing(x).length>0;
   if(teamFilter==='trial')return !!x.trial;
@@ -781,7 +783,7 @@ function team(){
  const cps=branchCheckpoints(br.id);
  const filtered=allMembers.filter(x=>{
   if(teamFilter==='active')return !!x.goal;
-  if(teamFilter==='unverified')return x.seed==null||!x.verified;
+  if(teamFilter==='unverified')return needsSeedCheck(x);
   if(teamFilter==='gap')return memberGap(x)>0;
   if(teamFilter==='missing')return memberMissing(x).length>0;
   if(teamFilter==='trial')return !!x.trial;
@@ -811,7 +813,7 @@ function team(){
  ].map(([k,label])=>'<button type="button" data-tf="'+k+'" aria-pressed="'+(teamFilter===k)+'" onclick="setTeamFilter(\''+k+'\')">'+label+'</button>').join('')+'</div>';
  const hintsMap=new Map(allMembers.map(x=>[x.id,memberPlanHint(x,br)]));
  const activeCnt=allMembers.filter(x=>!!x.goal).length;
- const reviewCnt=allMembers.filter(x=>x.seed==null||!x.verified).length;
+ const reviewCnt=allMembers.filter(needsSeedCheck).length;
  const shortCnt=allMembers.filter(x=>hintsMap.get(x.id).shortage>0).length;
  const summaryStrip='<div class="teamSummaryStrip" id="teamSummaryBar">'+
   '<button type="button" class="tsPill" onclick="setTeamFilter(\'active\')">活跃路线 <b>'+activeCnt+'</b></button>'+
@@ -831,13 +833,15 @@ function team(){
   const tags=(x.trial?'<i class="p9Tag trial">试算</i>':'<i class="p9Tag official">正式</i>')+(x.demo?'<i class="p9Tag">示例</i>':'')+
    (hint.shortage?'<i class="p9Tag warn">⚠ '+txt(hint.stockNote)+'</i>':hint.stockNote?'<i class="p9Tag ok">✓ 够证</i>':'');
   const clickFn=teamBatchMode?'toggleBatchProfile(\''+txt(x.id)+'\')':'pick('+idx+')';
-  const statusExtra=[hint.nextHint,miss.length?miss.join('/'):''].filter(Boolean).join(' · ');
+  const statusClass=needsSeedCheck(x)?'needsReview':seedStatus(x)+(x.goal?' onRoute':'');
+  const statusExtra=(hint.nextHint?' · '+txt(hint.nextHint):'')+
+   (miss.length?' · <span class="missingInfo">'+txt(miss.join('/'))+'</span>':'');
   return '<button class="member'+(checked?' batchChecked':'')+'" data-profile="'+idx+'" data-pid="'+txt(x.id)+'" aria-pressed="'+(teamBatchMode?checked:selected)+'" onclick="'+clickFn+'">'+
    avatar(x.unit,true)+'<div class="memberInfo"><div class="memberName"><b>'+txt(who(x))+'</b><small class="p9Tags">'+tags+'</small></div>'+
    '<small>Lv.'+levelOf(x)+' · '+txt(catalog.jobs[current(x).job].name)+' · 可考 '+availableExams(x)+' 次</small>'+
-   '<small class="memberStatus '+(hint.shortage||miss.length||x.seed!=null&&!x.verified?'needsReview':x.goal?'onRoute':'')+'">'+txt(memberRouteLabel(x))+(statusExtra?' · '+txt(statusExtra):'')+'</small></div>'+
+   '<small class="memberStatus '+statusClass+'">'+txt(memberRouteLabel(x))+statusExtra+'</small></div>'+
    '<span class="memberAction">'+(teamBatchMode?(checked?'✓ 已选':'点选'):(selected?'当前':x.goal?'查看路线':x.seed!=null?'查看下一步':'继续记录'))+'</span></button>'
- }).join('')||'<p class="hint" style="grid-column:1/-1;text-align:center">当前筛选下没有档案</p>';
+ }).join('')||'<p class="hint" style="grid-column:1/-1;text-align:center">'+(teamFilter==='unverified'?'没有需要核对的种子':'当前筛选下没有档案')+'</p>';
  return '<section class="card p9Bar"><details id="branchTools" '+(br.kind==='trial'?'open':'')+'><summary>'+txt(run.name)+' · '+txt(br.name)+'　'+(br.kind==='trial'?'试算':'正式')+' ▾</summary>'+
   (br.kind==='trial'?'<div class="note">当前为试算分支，所有消耗均独立计算，不影响正式分支库存。<button class="text" id="promoteTrialBtn" onclick="openPromoteTrialBranch()">转为正式执行 ›</button></div>':'')+
   '<div class="grid two"><label>当前周目<select id="runSelect" onchange="switchRun(this.value)">'+runOpts+'</select></label>'+
@@ -847,6 +851,7 @@ function team(){
   invCard+
   '<section class="card team"><div class="line"><h2>我的队伍 <small>'+allMembers.length+' 份档案</small></h2><div style="display:flex;gap:8px;align-items:center">'+(allMembers.length>1?'<button class="text" id="batchDeleteToggle" onclick="toggleTeamBatchMode()">'+(teamBatchMode?'完成':'批量删除')+'</button>':'')+'<button class="text" onclick="create()">＋ 新建</button></div></div>'+
   summaryStrip+filterBar+batchBar+
+  (teamFilter==='unverified'&&reviewCnt&&!teamBatchMode?'<p class="hint seedTip">选中档案后去首页对照涨点。每次在游戏中升级，涨点一致再确认，连续两级即可验证。</p>':'')+
   (!teamBatchMode&&allMembers.length>1?'<small class="holdTip">轻点切换，长按可删除指定档案</small>':'')+
   '<div class="grid squad">'+memberCards+'</div>'+
   (teamBatchMode

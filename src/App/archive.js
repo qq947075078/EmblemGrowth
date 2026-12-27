@@ -356,7 +356,8 @@ function validateArchive(raw,external=false,detached=false){
      start+=length
     }
    }
-   if(external){t.verified=false;t.origin='import'}
+   if(external){t.verified=false;t.origin='import';delete t.matchStreak}
+   valid(t.matchStreak==null||integer(t.matchStreak,0,2),'种子核对次数异常');
    valid(t.origin==null||['partial','multiple','manual','unique','import','mismatch'].includes(t.origin));
    valid(t.verified==null||typeof t.verified==='boolean');
   }

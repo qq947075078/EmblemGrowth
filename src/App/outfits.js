@@ -24,7 +24,7 @@ function outfits(){
  if(s.goal||s.seed==null||lv()>=99)return plan();
  const k=draftKit();
  wardrobe={k,profile:s,report:null,exam:null};
- return '<section class="card" id="rig" oninput="kitChanged(event)"><div class="line"><h2>我的配装</h2><span class="badge">'+seedSource()+'</span></div>'+
+ return '<section class="card" id="rig" oninput="kitChanged(event)"><div class="line"><h2>我的配装</h2>'+seedBadge()+'</div>'+
  '<p class="hint">当前 '+txt(description(current(s)))+' · 只勾选本角色已经取得的资格和可用坐骑。</p>'+
  '<details id="licenses" '+(!s.kit?'open':'')+'><summary id="licenseCount"></summary>'+
  '<div class="line"><label class="grow">筛选职业<input id="jobQuery" placeholder="输入职业名" maxlength="30"></label><button class="text" type="button" id="ownedOnly" aria-pressed="false" onclick="filterOwned(this)">仅已选</button></div>'+
@@ -188,7 +188,7 @@ async function nextOutfit(id,profile){
  planned={steps:[row.first],afterFirst:row.afterFirst,invRev:sharedInventoryRev(s)};
  const growth=el('app').querySelector('.growth');
  if(growth)growth.outerHTML=ratesGrid(row.config);
- el('next').innerHTML='<h2>升级到 Lv.'+(lv()+1)+'</h2><p>'+(row.active?'保持 ':'切换至 ')+txt(description(row.config))+' · 还需升 '+levels+' 级</p><p>'+fmt(row.first.gains)+'</p>';
+ el('next').innerHTML='<h2>升级到 Lv.'+(lv()+1)+'</h2><p>'+(row.active?'保持 ':'切换至 ')+txt(description(row.config))+' · 还需升 '+levels+' 级</p><p>'+gainHtml(row.first.gains)+'</p>';
  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">配置、涨点一致，确认升级</button>')
 }
 
@@ -248,6 +248,7 @@ async function finishExam(passed){
   const before={...remember(true),kit:p.kit,weights:p.weights,limits:p.limits,tickets:p.tickets,skips:0,txId:null,sharedSpend:null};
   const mismatch=passed!==(e.chance>=e.threshold);
   const next={...base,verified:!!s.verified&&!mismatch,origin:mismatch?'mismatch':s.origin,seed:e.next,kit:e.kit,limits:e.limits,tickets:p.tickets-1,done:[...s.done,before]};
+  if(mismatch)delete next.matchStreak;
   const jobName=catalog.jobs[e.job].name;
   const spend=e.tier<=4?{kind:'qual_exam',tier:e.tier,count:1,note:'报考 '+jobName+(passed?'（通过）':'（未通过）')}:null;
   if(await commitProfileStep({nextProfile:next,reason:'确认职业考试前',spend,advancePage:false,checkpointReason:'职业考试 · '+jobName+(passed?'通过':'未通过')})){

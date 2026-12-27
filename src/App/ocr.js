@@ -591,7 +591,7 @@ async function commitOcrBatch(asTrial){
    const copy=clone(cand.files[idx]);
    copy.id=uid('p');copy.trial=true;copy.demo=false;
    copy.nick=('截图 · '+who(copy)).slice(0,18);
-   copy.seed=null;copy.solved=null;copy.goal=null;copy.done=[];copy.verified=false;copy.origin=null;copy.position='end';
+   copy.seed=null;copy.solved=null;copy.goal=null;copy.done=[];copy.verified=false;delete copy.matchStreak;copy.origin=null;copy.position='end';
    if(syncBase&&firstLv!=null)copy.base=firstLv;
    if(syncStats&&derivedBase)copy.baseStats=derivedBase.slice();
    copy.rows=rowsToAdd.map(r=>r.slice());

@@ -94,7 +94,7 @@ function adopt(value,verified,position,origin='manual',destTab=2){
    trial.nick=((verified?'副本 · ':'试算 · ')+who(s)).slice(0,18);
    archive.files.push(trial);archive.index=archive.files.length-1;archive.activeProfileId=trial.id;s=trial;
  }
- s.goal=null;s.origin=verified?'unique':origin;s.position=position;s.seed=value;s.verified=verified;
+ s.goal=null;s.origin=verified?'unique':origin;s.position=position;s.seed=value;s.verified=verified;delete s.matchStreak;
  if(s.baseStats&&!s.limits?.stats&&typeof computePanelFromBase==='function'){
   const synced=computePanelFromBase(s,position);
   if(synced)s.limits={...(s.limits||{stock:null,tier:0}),stats:synced,caps:s.limits?.caps||Array(9).fill(99),minimums:s.limits?.minimums||zero()}

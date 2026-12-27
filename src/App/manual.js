@@ -55,7 +55,7 @@ function manualWorkbench(){
  if(!horizons.includes(d.horizon))horizons.push(d.horizon);
  horizons.sort((a,b)=>a-b);
  return activeBanner+
-  '<section class="card" id="manualCard"><div class="line"><h2>手动推演 · 原始成长表</h2><span class="badge">'+seedSource()+'</span></div>'+
+  '<section class="card" id="manualCard"><div class="line"><h2>手动推演 · 原始成长表</h2>'+seedBadge()+'</div>'+
   '<p class="hint">种子 '+s.seed+' · Lv.'+lv()+' · '+txt(description(current(s)))+'<br>独立于自动规划，在此增删考试或切换兵种预览均不推进种子、不扣证书。</p>'+
   '<div class="line" style="flex-wrap:wrap;gap:6px"><div class="p9Filters" style="margin:0">'+horizons.map(h=>'<button type="button" data-mh="'+h+'" aria-pressed="'+(d.horizon===h)+'" onclick="setManualHorizon('+h+')">'+h+' 级</button>').join('')+
   (d.horizon<maxH?'<button type="button" id="manualMore" onclick="setManualHorizon('+(d.horizon+10)+')">+10 级</button>':'')+
@@ -67,7 +67,7 @@ function manualWorkbench(){
 function activeManualBanner(){
  const g=s.goal,done=g.index===g.waits.length;
  const remExams=total(g.waits.slice(g.index));
- return '<section class="card"><div class="line"><h2>执行中的手动路线</h2><span class="badge">'+seedSource()+'</span></div>'+
+ return '<section class="card"><div class="line"><h2>执行中的手动路线</h2>'+seedBadge()+'</div>'+
   '<p>已完成 '+g.index+' / '+g.waits.length+' 级 · 剩余手动考试 '+remExams+' 次</p>'+
   (!done?'<button class="primary cta" onclick="go(4)">回首页执行下一步</button>':'')+
   '<button id="endManualBtn" class="secondary cta" onclick="endManual()">'+(done?'完成手动路线':'结束手动路线，保留已执行进度')+'</button>'+undoButton()+'</section>'
@@ -313,7 +313,7 @@ async function nextManual(id,profile){
   if(growth)growth.outerHTML=ratesGrid(r.startConfig)
  }
  el('next').innerHTML='<h2>'+(a.exam?'手动考试跳过（还需考 '+g.waits[g.index]+' 次）':'升级到 Lv.'+(lv()+1))+'</h2><p>'+
-  (a.exam?'通过门槛 '+a.pass+'% · 考后保持原配置':(r.switching?'切换至 ':'保持 ')+txt(description(r.startConfig))+' · '+fmt(a.gains))+'</p>'+
+  (a.exam?'通过门槛 '+a.pass+'% · 考后保持原配置':(r.switching?'切换至 ':'保持 ')+txt(description(r.startConfig))+' · '+gainHtml(a.gains))+'</p>'+
   '<small>手动路线 · 第 '+(g.index+1)+' / '+g.waits.length+' 级</small>';
  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'配置、涨点一致，确认升级')+'</button>')
 }

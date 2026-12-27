@@ -1,5 +1,5 @@
 'use strict';
-function reset(){s.goal=null;s.origin=null;s.position="end";s.verified=false;s.limits=s.limits?.stock?{...s.limits,stats:null,caps:null,minimums:zero()}:null;s.current=null;s.spare=null;s.swaps=0;s.solved=null;s.seed=null;s.done=[];planned=null}
+function reset(){s.goal=null;s.origin=null;s.position="end";s.verified=false;delete s.matchStreak;s.limits=s.limits?.stock?{...s.limits,stats:null,caps:null,minimums:zero()}:null;s.current=null;s.spare=null;s.swaps=0;s.solved=null;s.seed=null;s.done=[];planned=null}
 function summary(){return s.rows.map((r,i)=>'<div class="row"><b>'+ (s.base+i)+' → '+(s.base+i+1)+'</b><div class="grow">'+fmt(r)+'</div><button class="text" aria-label="编辑第 '+(i+1)+' 次观测" onclick="edit('+i+')">编辑</button></div>').reverse().join('')}
 
 function record(){
