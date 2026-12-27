@@ -21,6 +21,8 @@ public static class ProgressRecovery
         var k=new Kit([c.Job],c.Animal==""?[]:[new(c.Animal,c.Bond)],r.Stage,0,0,1,0,[],r.Route);
         var p=new Input(r.Unit,r.Now,r.Seed,r.Stage>=3?(byte)0:r.Floor,c,k,new int[9],0,new(r.Stats,r.Caps,null,0,null));
         Choices(p);
+        c=MountGrowth.Effective(p.Unit,k,c);
+        p=p with {Current=c};
         if(!Allowed(data.UnitRoster[r.Unit],data.ClassRoster[c.Job],r.Stage))throw new ArgumentException("职业与篇章不符");
         Config ConfigAt(int level)=>Resolve(p,c.Job,c.Animal==""?null:new(c.Animal,c.Bond),level);
         // A pair of panels is a cumulative observation. Replaying each level

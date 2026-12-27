@@ -120,6 +120,7 @@ var rates=new int[]{60,45,30,65,70,40,30,55,65};
 var known="010100010 100110111 111111011 010000110 110111111 010100110 111001010 010001001 100110010 001011001 101110110 100111011 110111010 101110001 111111111 000111001 000110011 100110110 100100000 100101001 001000111 100010101 000100011 000010111 110100010 010110010".Split(' ').Select(s=>s.Select(c=>c-'0').ToArray()).ToArray();
 GoalChecks.Run(Check,rates,known);
 OutfitChecks.Run(Check,rates);
+MountGrowthChecks.Run(Check);
 TrainingChecks.Run(Check,rates);
 ManualChecks.Run(Check,rates,known);
 OcrChecks.Run(Check,rates);

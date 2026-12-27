@@ -69,6 +69,7 @@ public static class TrainingPlanner
             foreach(int size in p.Parts){starts[at]=true;at+=size;}
             foreach(int i in p.Hard)hard[i]=true;
             var choices=OutfitPlanner.Choices(basis);
+            basis=basis with {Current=MountGrowth.Effective(basis.Unit,basis.Kit,basis.Current)};
             current=Array.FindIndex(choices,c=>c.Job==basis.Current.Job&&(c.Mount?.Id??"")==basis.Current.Animal);
             if(current<0)throw new ArgumentException("清单缺少当前配装");
             var origin=basis;
@@ -109,7 +110,16 @@ public static class TrainingPlanner
             ActionStep? first=null;
             for(int l=0;l<count;l++){
                 var pick=route[l];
-                int gear=Array.FindIndex(outfits[l],c=>c.Job==pick.Job&&c.Animal==pick.Animal);
+                var animal=pick.Animal;
+                if(!MountGrowth.Applies(basis,animal)){
+                    // Replaying a pre-restriction plan still requires a valid, owned mount.
+                    var db=GrowthRateMasterData.Default;
+                    if(pick.Job<0||pick.Job>=db.ClassRoster.Length||!basis.Kit.Mounts.Any(m=>m.Id==animal)||
+                        !db.ClassRoster[pick.Job].CanDeploy(db.Animals[animal]))
+                        throw new ArgumentException("路线中的坐骑与配装不符");
+                    animal="";
+                }
+                int gear=Array.FindIndex(outfits[l],c=>c.Job==pick.Job&&c.Animal==animal);
                 if(gear<0||!starts[l]&&(gear!=equipped||pick.Wait!=0))throw new ArgumentException("配装不可用或段内插入了考试、换装");
                 if(l==0)firstGear=gear;
                 if(equipped!=gear)changes++;

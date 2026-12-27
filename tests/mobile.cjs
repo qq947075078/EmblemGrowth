@@ -99,6 +99,106 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--route-mount')){
+   // Emulate a pre-rule save with a manually adjusted rate and a stored horse.
+   const legacy=await page.evaluate(async()=>{
+    const job=catalog.jobs.findIndex(j=>j.name==='轻骑兵');
+    const cfg={unit:s.unit,job,animal:'汗血馬',bond:5,bonus:0};
+    const rates=await rpc('setup',cfg),unmounted=await rpc('setup',{...cfg,animal:'',bond:0});
+    rates[1]+=2;unmounted[1]+=2;
+    Object.assign(s,cfg,{rates,base:35-s.rows.length,seed:12345678,verified:true,tickets:0,
+     kit:{jobs:[job],mounts:[{id:cfg.animal,bond:cfg.bond}],levels:1,minimum:0,required:[],stage:1,route:2,fame:8,elephant:0}});
+    await save('旧档骑乘职业');
+    return {raw:spec(s),history:observations(),mounts:s.kit.mounts,unmounted}
+   });
+   assert.notDeepEqual(legacy.raw.rates,legacy.unmounted);
+   const checkSaved=async()=>{
+    await page.reload();await page.waitForSelector('#nextButton');
+    assert.deepEqual(await page.evaluate(()=>[spec(s),observations(),s.kit.mounts,draftKit().mounts]),
+     [legacy.raw,legacy.history,legacy.mounts,legacy.mounts]);
+    assert.deepEqual(await page.evaluate(()=>current(s)),{...legacy.raw,animal:'',bond:0,rates:legacy.unmounted});
+   };
+   await checkSaved();
+   for(const route of [0,1,2,3,4]){
+    const mounted=route<2;
+    const actual=await page.evaluate(route=>{
+     const x=clone(s);x.kit.route=route;
+     const initial=current(x);x.current=spec(x);
+     return [initial,current(x),x.current]
+    },route);
+    const expected=mounted?legacy.raw:{...legacy.raw,animal:'',bond:0,rates:legacy.unmounted};
+    assert.deepEqual(actual,[expected,expected,legacy.raw],'first-part route '+route)
+   }
+   // The two named animals only benefit their own riders outside Cai's story.
+   for(const [owner,other,jobName,id] of [['U038','U004','轻骑兵','RID_ロシナン'],['U041','U011','天翼兵','RID_ブーケパラス']]){
+    for(const portrait of [owner,other]){
+     const result=await page.evaluate(async({portrait,owner,jobName,id})=>{
+      const unit=catalog.units.findIndex(u=>u.portrait===portrait),job=catalog.jobs.findIndex(j=>j.name===jobName);
+      const cfg={unit,job,animal:id,bond:5,bonus:0};
+      const subject={...cfg,unit:catalog.units.findIndex(u=>u.portrait===owner)};
+      const withMount=await rpc('setup',subject),without=await rpc('setup',{...subject,animal:'',bond:0});
+      const bare=await rpc('setup',{...cfg,animal:'',bond:0});
+      const rates=bare.map((r,i)=>r+withMount[i]-without[i]);
+      const x={...fresh(),...cfg,unitKey:portrait,rates,kit:{...s.kit,jobs:[job],mounts:[{id,bond:5}]}};
+      return {actual:current(x),rates,bare,job}
+     },{portrait,owner,jobName,id});
+     assert.notDeepEqual(result.rates,result.bare);
+     assert.equal(result.actual.job,result.job);
+     assert.equal(result.actual.animal,portrait===owner?id:'');
+     assert.deepEqual(result.actual.rates,portrait===owner?result.rates:result.bare)
+    }
+   }
+   await page.evaluate(()=>go(7));await page.waitForSelector('[data-fit]');
+   assert.deepEqual(await page.evaluate(()=>wardrobe.report.rows.map(r=>r.config.animal)),['']);
+   await page.click('#resources > summary');
+   const shelf=page.locator('#beastShelf button:visible:enabled');
+   const locked=await page.textContent('#beastCount');
+   await page.selectOption('#protagonist',{label:'凯伊篇'});
+   assert.notEqual(await page.textContent('#beastCount'),locked);
+   await page.click('#beastCount');assert(await shelf.count()>0);
+   await page.selectOption('#protagonist',{label:'迪托利希篇'});
+   assert.equal(await page.textContent('#beastCount'),locked);
+   assert.equal(await shelf.count(),0);
+   await page.click('#examMode');
+   for(const [tier,level] of [[1,20],[2,35]]){
+    const value=await page.evaluate(tier=>[...el('testJob').options].find(o=>o.value&&!o.disabled&&!o.hidden&&catalog.jobs[+o.value].certificate===tier)?.value,tier);
+    assert(value,'available exam for tier '+tier);
+    await page.selectOption('#testJob',value);
+    assert.match(await page.innerText('#examRules'),new RegExp('\\b'+level+'\\b'))
+   }
+   await page.click('#saveKit');await page.waitForFunction(()=>!savingAction&&el('toast').textContent.includes('已保存'));
+   await checkSaved();
+   await page.evaluate(()=>{go(2);openProgressSync()});
+   const horses=()=>page.locator('#syncAnimal').evaluate(select=>[...select.options].filter(o=>
+    !select.disabled&&!o.disabled&&!o.hidden&&o.textContent.includes('汗血马')).length);
+   assert.equal(await horses(),0);
+   await page.selectOption('#syncRoute',{label:'凯伊篇'});assert.equal(await horses(),1);
+   await page.selectOption('#syncAnimal',{label:'汗血马'});
+   await page.selectOption('#syncRoute',{label:'赛奥朵拉篇'});assert.equal(await horses(),0);
+   assert(!await page.locator('#syncAnimal').evaluate(e=>e.selectedOptions[0]?.textContent.includes('汗血马')));
+   await page.fill('#syncMax','0');await page.click('#findProgress');await page.waitForSelector('#useSync');
+   assert.deepEqual(await page.evaluate(()=>[syncDraft.result.r.config.job,syncDraft.result.r.config.animal,syncDraft.result.r.config.bond]),
+    [legacy.raw.job,'',0]);
+   await page.click('#useSync');await page.waitForSelector('#route .planStep');
+   assert.deepEqual(await page.evaluate(()=>[s.trial,s.job,s.animal,s.bond,s.kit.mounts,observations().rows,archive.files[0].rows]),
+    [true,legacy.raw.job,'',0,[],[],legacy.history.rows]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS route-mount legacy/current rates and data, special riders, loadout changes, exam levels and new recovery profile');
+   await page.evaluate(job=>{setup(true);el('job').value=job;el('job').onchange()},legacy.raw.job);
+   await page.selectOption('#startMountRoute',{label:'凯伊篇'});
+   await page.selectOption('#animal',{label:'汗血马'});await page.selectOption('#bond','4');
+   await page.selectOption('#startMountRoute',{label:'迪托利希篇'});
+   await page.waitForSelector('#apply:enabled');
+   assert(await page.isDisabled('#animal'));assert.equal(await page.inputValue('#animal'),'0');
+   assert(await page.isDisabled('#bond'));assert.equal(await page.inputValue('#bond'),'0');
+   await page.click('#apply');await page.evaluate(()=>writing);
+   await page.reload();await page.waitForSelector('#next');
+   assert.deepEqual(await page.evaluate(()=>[s.job,s.animal,s.bond,s.kit?.stage,s.kit?.route,s.kit?.mounts]),
+    [legacy.raw.job,'',0,1,2,[]]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS route-mount new save resets disallowed horse and persists the chosen route');
+   return
+  }
   if(process.argv.includes('--confidence')){
    await page.setViewportSize({width:320,height:640});
    const state=()=>page.evaluate(()=>[lv(),seedSource(),s.verified,s.trial,archive.files[0].seed]);

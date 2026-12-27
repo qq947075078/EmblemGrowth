@@ -11,6 +11,7 @@ function usableSpare(profile,spare){
  if(!spare)return false;
  const k=profile.kit;
  if(!k)return true;
+ spare=effectiveMount(spare,profile.unit,k);
  if(!k.jobs.includes(spare.job))return false;
  const j=catalog.jobs[spare.job];
  if(k.stage&&k.stage<=2&&(j.certificate===2&&k.fame<8||j.certificate===5&&(k.route!==4||profile.unitKey!=='U006')))return false;
@@ -22,7 +23,7 @@ function buildPlanRpc(profile,opts){
   seed:profile.seed,floor:liveFloor(),
   levels:opts.levels,tickets:opts.tickets,weights:opts.weights,
   rates:current(profile).rates,limits:opts.limits,
-  alternate:mode==='single'&&usableSpare(profile,opts.spare)?opts.spare.rates:null,
+  alternate:mode==='single'&&usableSpare(profile,opts.spare)?effectiveMount(opts.spare,profile.unit,profile.kit).rates:null,
   swaps:mode==='none'?0:(opts.swaps??profile.swaps??0)
  };
  if(mode==='kit'||mode==='all'){
@@ -71,10 +72,11 @@ function onSwapModeChange(){
  invalidate()
 }
 function animalsForAlt(initial=false){
- let j=+el('altJob').value, a=initial?s.spare:null;
+ let j=+el('altJob').value, a=initial?effectiveMount(s.spare,s.unit,s.kit):null;
  if(j===-1){el('altFields').innerHTML='';return}
  el('altFields').innerHTML=mountFields(j,a?.animal,a?.bond||0,true)+
  select('altBonus','额外修正',['无','战车兵之道 35','战车兵之道 45','战象兵之道 45'],a?.bonus||0)+input('swaps','最多切换次数（含坐骑）',a?s.swaps:2,0,20);
+ filterMountSelect(el('altAnimal'),j,s.unit,s.kit);
  syncMount(true);el('altAnimal').onchange=()=>syncMount(true);
 }
 function invalidate(){
@@ -146,6 +148,7 @@ async function preview(change=false){
       swaps=number('swaps');
       const cfg={unit:s.unit,job,bond:+el('altBond').value,bonus:+el('altBonus').value,animal:catalog.jobs[job].animals[+el('altAnimal').value-1]?.id||''};
       if(!usableSpare(s,cfg))return toast('备选配装与篇章、名声或已获资格不符');
+      spare=effectiveMount(spare,s.unit,s.kit);
       const match=spare&&['job','bond','bonus','animal'].every(k=>cfg[k]===spare[k]);
       spare={...cfg,rates:match?spare.rates:await rpc('setup',cfg)};
       if(req!==activeId||s!==profile)return
@@ -186,7 +189,7 @@ function paintPlannedRoute(){
  const lim=effectiveLimits(s);
  const hasPanel=!!lim?.stats;
  let previousKey=pool?0:false;
- const cfgOf=t=>pool?(pool[t.choiceIndex||0]||current(s)):(t.alternate?s.spare:current(s));
+ const cfgOf=t=>pool?(pool[t.choiceIndex||0]||current(s)):(t.alternate?effectiveMount(s.spare,s.unit,s.kit):current(s));
  const title=t=>description(cfgOf(t));
  const label=t=>{
   const curKey=pool?(t.choiceIndex||0):!!t.alternate;
@@ -321,6 +324,7 @@ function settle(step,skips,passed,correction=false){
    if(g.training&&planned.switching)g.training.swaps--;
    if(!planned.afterFirst)return;
    next.current=planned.afterFirst;
+   if(g.outfit)g.outfit=effectiveMount(g.outfit,s.unit,s.kit);
    // Preserve the user's ordinary two-setup plan across a zero-cost comparison.
    if(s.spare&&['job','animal','bond'].every(k=>s.spare[k]===next.current[k])&&
       ['job','animal','bond'].some(k=>current(s)[k]!==next.current[k]))next.spare=current(s);
@@ -358,14 +362,14 @@ async function findFix(){
  clearTimeout(fixTimer);
  const owner=s,round=++fixRound;
  try{
- let result=await rpc('align',{seed:s.seed,rates:current(s).rates,alternate:usableSpare(s,s.spare)?s.spare.rates:null,swaps:s.swaps||0,
+ let result=await rpc('align',{seed:s.seed,rates:current(s).rates,alternate:usableSpare(s,s.spare)?effectiveMount(s.spare,s.unit,s.kit).rates:null,swaps:s.swaps||0,
    levels:1,floor:liveFloor(),tickets:s.tickets,weights:s.weights,limits:effectiveLimits(s),observed:actual});
  if(owner!==s||round!==fixRound||!el('fix').open)return;
  let box=el('matches');
  if(result.length===0){box.textContent='没有匹配。请核对成长率、封顶与考试保底，必要时重新观测。';return}
  if(result.length>1){box.textContent='有 '+result.length+' 个可能的操作组合，请核对后重新观测。未修改档案。';return}
  let {step,skips}=result[0];
- let label=description(step.alternate?s.spare:current(s));
+ let label=description(step.alternate?effectiveMount(s.spare,s.unit,s.kit):current(s));
  const lim=effectiveLimits(s);
  const charge=skips?(lim?.stock?'将扣除 '+txt(tlTiers[lim.tier])+'证 '+skips+' 张。':'将扣除 '+skips+' 次考试预算。'):'';
  box.innerHTML='<p>匹配到 '+skips+' 次考试后以 '+txt(label)+' 升级。同步后请重新核对两次升级。下一种子 '+step.next+'。'+charge+'</p><button class="cta primary" id="sync">确认同步本次升级</button>';
@@ -679,12 +683,23 @@ function openProgressSync(){
   select('syncKeep','选择读档或保留升级',['读档回到起点','保留升级'],0)+
   '<p id="syncSummary" class="note"></p>'+
   '</div><button id="findProgress" class="primary cta" onclick="findProgress()">查找匹配进度</button><div id="syncMatches" aria-live="polite"></div>');
+ el('syncStage').onchange=el('syncRoute').onchange=()=>syncMounts(true);
  syncMounts()
 }
-function syncMounts(){
- const j=+el('syncJob').value,c=current(s),animals=catalog.jobs[j].animals;
+function syncMounts(keep=false){
+ const k={stage:+el('syncStage').value,route:+el('syncRoute').value};
+ const j=+el('syncJob').value,c=current(s,k),animals=catalog.jobs[j].animals;
+ const selected=keep?+el('syncAnimal').value:(j===c.job?animals.findIndex(a=>a.id===c.animal)+1:0);
+ const bond=keep?+el('syncBond').value:c.bond;
  el('syncJobIcon').innerHTML=jobIcon(catalog.jobs[j]);
- el('syncMounts').innerHTML=select('syncAnimal','当前坐骑',['无',...animals.map(a=>a.name)],j===c.job?animals.findIndex(a=>a.id===c.animal)+1:0)+input('syncBond','友好度',c.bond,0,5);
+ el('syncMounts').innerHTML=select('syncAnimal','当前坐骑',['无',...animals.map(a=>a.name)],selected)+input('syncBond','友好度',bond,0,5);
+ const field=el('syncAnimal');
+ filterMountSelect(field,j,s.unit,k);
+ field.onchange=()=>{
+  el('syncBond').disabled=field.value==='0';
+  if(el('syncBond').disabled)el('syncBond').value=0
+ };
+ field.onchange();
  resetProgressMatch()
 }
 function resetProgressMatch(changed){
@@ -745,7 +760,7 @@ async function findProgress(){
   if(end>99||end-now>12)throw Error('最多观察 12 级，且不能超过 Lv.99');
   if(keep&&end===99)throw Error('已满级，无法继续规划。若已读档，请选择回到起点。');
   box.textContent='正在比对实机涨点…';
-  cfg.rates=await rpc('setup',cfg);
+  cfg.rates=await rpc('setup',{...cfg,stage,route});
   const r=await rpc('syncProgress',{...request,current:cfg});
   if(d!==syncDraft||s!==d.owner||el('syncMatches')!==box)return;
   const summary=r.matches.map(m=>'考试 '+m.exams+' 次 · 种子 '+m.seed).join('<br>');

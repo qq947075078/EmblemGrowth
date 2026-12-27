@@ -104,6 +104,7 @@ public static class ManualPlanner
         var basis=new OutfitPlanner.Input(p.Unit,p.Level,p.Seed,p.Floor,p.Current,kit,p.Weights,p.Tickets,p.Limits);
         // Validate kit & current via OutfitPlanner.Choices
         OutfitPlanner.Choices(basis);
+        basis=basis with {Current=MountGrowth.Effective(p.Unit,kit,p.Current)};
 
         int[] waits=new int[horizon];
         if(p.Waits!=null)
@@ -137,7 +138,7 @@ public static class ManualPlanner
         int totalItems=0,totalPoints=0,totalScore=0,changes=0;
         bool allOwned=true;
 
-        var prevGear=new GearChoice(p.Current.Job,p.Current.Animal,p.Current.Bond);
+        var prevGear=new GearChoice(basis.Current.Job,basis.Current.Animal,basis.Current.Bond);
         ActionStep? first=null;
         OutfitPlanner.Config? startConfig=null;
         OutfitPlanner.Config? afterFirst=null;
@@ -165,10 +166,11 @@ public static class ManualPlanner
                 if(!Data.Animals.TryGetValue(chosen.Animal,out var animalData)||!jobData.CanDeploy(animalData))
                     throw new ArgumentException($"{JobDisplay.Name(jobData.Id)}无法配备该坐骑");
                 if(chosen.Bond is <0 or >5)throw new ArgumentException("友好度须为 0 至 5");
+                if(!MountGrowth.Applies(basis,chosen.Animal))chosen=chosen with {Animal="",Bond=0};
             }
             int chosenBond=string.IsNullOrEmpty(chosen.Animal)?0:chosen.Bond;
             var cfg=ResolveAny(basis,chosen.Job,chosen.Animal,chosenBond,curLevel);
-            bool owned=IsOwned(kit,p.Current,chosen.Job,chosen.Animal,chosenBond)&&ProgressRules.Eligible(basis,chosen.Job);
+            bool owned=IsOwned(kit,basis.Current,chosen.Job,chosen.Animal,chosenBond)&&ProgressRules.Eligible(basis,chosen.Job);
             allOwned&=owned;
             bool switched=chosen.Job!=prevGear.Job||chosen.Animal!=prevGear.Animal||(chosen.Animal!=""&&chosenBond!=prevGear.Bond);
             if(switched)changes++;
@@ -231,6 +233,7 @@ public static class ManualPlanner
         var list=new List<CompareItem>();
         void AddCandidate(int jobId,string animal,int bond,bool owned)
         {
+            if(!MountGrowth.Applies(basis,animal))return;
             int b=string.IsNullOrEmpty(animal)?0:bond;
             if(!seen.Add((jobId,animal,b)))return;
             var cfg=ResolveAny(basis,jobId,animal,b,levelBefore);

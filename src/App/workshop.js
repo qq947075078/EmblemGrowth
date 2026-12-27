@@ -736,7 +736,7 @@ async function runWorkshop(){
      pendingExams++;
      continue;
     }
-    const cfg=pool?(pool[st.choiceIndex||0]||current(s)):(st.alternate&&s.spare?s.spare:current(s));
+    const cfg=pool?(pool[st.choiceIndex||0]||current(s)):(st.alternate&&s.spare?effectiveMount(s.spare,s.unit,s.kit):current(s));
     rows.push({config:cfg,examCount:pendingExams,threshold:pendingExams===1?firstPass:null,examSeed:firstExamSeed,step:st});
     pendingExams=0;firstPass=null;firstExamSeed=null;
    }

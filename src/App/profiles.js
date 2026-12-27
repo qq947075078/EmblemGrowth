@@ -1,5 +1,5 @@
 'use strict';
-function about(){return '<div class="card"><h3>纹章助手　1.21.3</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
+function about(){return '<div class="card"><h3>纹章助手　1.21.4</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
 function computePanelFromBase(profile,position){
  if(!profile?.baseStats||profile.baseStats.length!==9)return null;
  const out=profile.baseStats.slice();
@@ -96,11 +96,26 @@ function setup(add=false,focusSection=''){
  el('base').oninput=()=>{if(el('baseStatsLv'))el('baseStatsLv').textContent=el('base').value||'?'};
  el('enableBaseStats').onchange=()=>{el('baseStatsFields').disabled=!el('enableBaseStats').checked};
  if(focusSection==='baseStats')setTimeout(()=>el('baseStatsBox')?.scrollIntoView({block:'center'}),40);
+ let startRoute=0;
  function bindAnimals(){
   const u=catalog.units[+el('unit').value];let j=el('job');
   if(jobLock(catalog.jobs[+j.value],u)){j.value='0';draft.animal='';draft.bond=0}
   el('jobLabel').innerHTML=jobCaption(+j.value);
-  el('mount').innerHTML=mountFields(+j.value,draft.animal,draft.bond,false);
+  const mounted=!!catalog.jobs[+j.value].animals.length;
+  const chooseRoute=add&&mounted;
+  el('mount').innerHTML=(chooseRoute?select('startMountRoute','第一部坐骑规则',['其他篇章或暂不指定',...protagonistRoutes.slice(1)],startRoute):'')+
+   mountFields(+j.value,draft.animal,draft.bond,false)+
+   (!add&&mounted&&restrictMounts(draft.kit)?'<small class="hint">这里保留反解时的原始配置。续算时按篇章计算，'+txt(mountHint(draft.kit,draft.unit))+'</small>':'');
+  if(chooseRoute){
+   const routeField=el('startMountRoute');
+   routeField.onchange=()=>{
+    startRoute=+routeField.value;
+    draft.animal=catalog.jobs[+j.value].animals[+el('animal').value-1]?.id||'';
+    draft.bond=+el('bond').value;bindAnimals();recalc()
+   };
+   filterMountSelect(el('animal'),+j.value,+el('unit').value,{stage:1,route:startRoute});
+   if(!+el('animal').value)el('bond').value=0
+  }
   syncMount(false);
   el('animal').onchange=()=>{syncMount(false);recalc()};
   el('bond').onchange=recalc;
@@ -133,6 +148,8 @@ function setup(add=false,focusSection=''){
        if(synced)draft.limits={...(draft.limits||{stock:null,tier:0}),stats:synced,caps:draft.limits?.caps||Array(9).fill(99),minimums:draft.limits?.minimums||zero()}
       }
       if(add){
+       if(startRoute&&el('startMountRoute'))draft.kit={jobs:[draft.job],mounts:draft.animal?[{id:draft.animal,bond:draft.bond}]:[],
+        stage:1,route:startRoute,fame:0,elephant:0,levels:1,minimum:0,required:[]};
        draft.id=uid('p');draft.runId=archive.activeRunId;draft.branchId=archive.activeBranchId;
        draft.trial=currentBranch().kind==='trial';
        archive.files.push(draft);archive.index=archive.files.length-1

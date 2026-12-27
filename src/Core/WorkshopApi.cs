@@ -16,7 +16,10 @@ public static class WorkshopApi
             jobs=data.ClassRoster.Select(j=>new {
                 code=j.Id,icon=JobDisplay.Icon(j.Id),gate=ProgressRules.Rule(j.Id),name=JobDisplay.Name(j.Id),certificate=OutfitPlanner.Certificate(j),tier=JobDisplay.Tier(j),j.FemaleOnly,
                 mountType=JobDisplay.Category(j.AllowedAnimalType),
-                animals=data.GetAnimalsFor(j).Select(a=>new {name=JobDisplay.Mount(a.Id),a.Id})
+                animals=data.GetAnimalsFor(j).Select(a=>new {
+                    name=JobDisplay.Mount(a.Id),a.Id,firstPartOwner=MountGrowth.FirstPartOwner(a.Id),
+                    deltas=Enumerable.Range(0,6).Select(b=>MountGrowth.Delta(j,a,b)).ToArray()
+                })
             }),
             license
         };
@@ -27,7 +30,8 @@ public static class WorkshopApi
         p.Deserialize<ProgressRecovery.Request>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
     public static object Setup(JsonElement p){
         var d=GrowthRateMasterData.Default;
-        var unit=d.UnitRoster[p.GetProperty("unit").GetInt32()];
+        int unitIndex=p.GetProperty("unit").GetInt32();
+        var unit=d.UnitRoster[unitIndex];
         var job=d.ClassRoster[p.GetProperty("job").GetInt32()];
         var id=p.GetProperty("animal").GetString();
         if(!job.IsAvailableTo(unit))
@@ -36,7 +40,12 @@ public static class WorkshopApi
             throw new ArgumentException("该角色仅支持步行职业");
         if(!string.IsNullOrEmpty(id) && (!d.Animals.TryGetValue(id,out var mount) || !job.CanDeploy(mount)))
             throw new ArgumentException($"{JobDisplay.Name(job.Id)}无法配备该坐骑，请重新选择");
-        var setup=new UnitGrowthSetup(unit.Id,job.Id,string.IsNullOrEmpty(id)?null:new AssignedAnimal(id,p.GetProperty("bond").GetInt32()),
+        int stage=p.TryGetProperty("stage",out var st)?st.GetInt32():0;
+        int route=p.TryGetProperty("route",out var rt)?rt.GetInt32():0;
+        int bond=string.IsNullOrEmpty(id)?0:p.GetProperty("bond").GetInt32();
+        if(stage is <0 or >5||route is <0 or >4||bond is <0 or >5)
+            throw new ArgumentException("请核对篇章、主角路线与友好度");
+        var setup=new UnitGrowthSetup(unit.Id,job.Id,string.IsNullOrEmpty(id)||!MountGrowth.Applies(unitIndex,stage,route,id)?null:new AssignedAnimal(id,bond),
             (GrowthSkillBonus)p.GetProperty("bonus").GetInt32());
         return Engine.ToScreen(d.Calculate(setup));
     }
@@ -158,6 +167,7 @@ public static class WorkshopApi
         if(cur.Animal!=""&&(!data.Animals.TryGetValue(cur.Animal,out var animalData)||
             !data.ClassRoster[cur.Job].CanDeploy(animalData)||cur.Bond is <0 or >5))
             throw new ArgumentException("当前职业与坐骑不匹配");
+        cur=MountGrowth.Effective(p.Unit,p.Kit,cur);
         var list=new List<OutfitPlanner.Config>{ResolveAt(p,cur,p.Level)};
         var seen=new HashSet<(int,string,int)>{(cur.Job,cur.Animal,cur.Animal==""?0:cur.Bond)};
         IEnumerable<int> jobs=includeAll?Enumerable.Range(0,data.ClassRoster.Length):p.Kit.Jobs;
@@ -169,7 +179,7 @@ public static class WorkshopApi
             }
             Add(null);
             foreach(var m in p.Kit.Mounts)
-                if(data.Animals.TryGetValue(m.Id,out var animal)&&data.ClassRoster[j].CanDeploy(animal))Add(m);
+                if(MountGrowth.Applies(p,m.Id)&&data.Animals.TryGetValue(m.Id,out var animal)&&data.ClassRoster[j].CanDeploy(animal))Add(m);
         }
         return list.ToArray();
     }

@@ -78,6 +78,7 @@ public static class TeamOptimizer
 
     public static CurvePoint[] BuildCurve(MemberRequest m,int stockLimit,CancellationToken token=default)
     {
+        m=m with {Current=MountGrowth.Effective(m.Unit,m.Kit,m.Current)};
         int cap=Math.Clamp(Math.Min(m.MaxExams,stockLimit),0,MaxExamCurvePerMember);
         bool useTraining=m.Targets!=null&&m.Targets.Length==9&&m.Targets.Any(v=>v>0)&&m.Limits?.Stats!=null;
         int levels=Math.Clamp(m.Levels,1,99-m.Level);

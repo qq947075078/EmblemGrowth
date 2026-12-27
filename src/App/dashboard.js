@@ -247,7 +247,7 @@ async function nextAction(){
   const report=await rpc('plan',buildPlanRpc(s,{levels:Math.min(s.levels,99-lv()),tickets:s.tickets,weights:s.weights,limits:effectiveLimits(s),spare:s.spare,swaps:s.swaps||0}));
   if(id!==activeId||s!==profile||!el('next'))return;
   const a=report.route.steps[0];
-  const nextCfg=report.pool?(report.pool[a.choiceIndex||0]||current(s)):(a.alternate?s.spare:current(s));
+  const nextCfg=report.pool?(report.pool[a.choiceIndex||0]||current(s)):(a.alternate?effectiveMount(s.spare,s.unit,s.kit):current(s));
   const switched=report.pool?(a.choiceIndex||0)>0:!!a.alternate;
   const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(switched?'切换至 '+description(nextCfg)+' · ':'')+'升级到 Lv.'+(lv()+1);
   const note=a.exam?txt('通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。'):gainHtml(a.gains);

@@ -59,6 +59,17 @@ function mountFields(job,animal,bond,alt){
    select(id,'坐骑 · '+j.mountType,['未装备',...j.animals.map(a=>a.name)],i)+
    select(level,'友好度',[0,1,2,3,4,5],bond)+'</div>'
 }
+// Keep option values stable because setup/recovery use the original job indices.
+function filterMountSelect(selectEl,job,unit,k){
+ const animals=catalog.jobs[job].animals;
+ animals.forEach((a,i)=>{
+  const option=selectEl.options[i+1];
+  option.disabled=option.hidden=!mountAllowed(a,unit,k);
+  if(option.disabled&&option.selected)selectEl.value='0'
+ });
+ selectEl.disabled=!animals.some(a=>mountAllowed(a,unit,k));
+ if(animals.length&&k?.stage===1)selectEl.closest('label').insertAdjacentHTML('afterend','<small class="hint">'+txt(mountHint(k,unit))+'</small>')
+}
 function syncMount(alt){
  const mount=el(alt?'altAnimal':'animal'),bond=el(alt?'altBond':'bond');
  bond.disabled=mount.value==='0';

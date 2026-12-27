@@ -122,7 +122,8 @@ internal static class TimelinePlanner
         var tiers=roster.Select(Certificate).ToArray();
         ulong owned=k.Jobs.Aggregate(0UL,(mask,j)=>mask|(1UL<<j));
         ComputeGaps(initial,activeTargets,hard,out int initHardGap,out int initGap);
-        var frontier=new List<Node>{new(owned,0,0,0,0,0,initHardGap,initGap,p.Seed,initial,null,p.Current,p.Seed,null,0,p.Seed)};
+        var startConfig=MountGrowth.Effective(p.Unit,k,p.Current);
+        var frontier=new List<Node>{new(owned,0,0,0,0,0,initHardGap,initGap,p.Seed,initial,null,startConfig,p.Seed,null,0,p.Seed)};
         var confirmed=(k.Confirmed??[]).ToHashSet();
         var phases=new List<object>();
         var choices=Array.Empty<Config>();
@@ -155,7 +156,7 @@ internal static class TimelinePlanner
                     input=input with {Kit=input.Kit with {Confirmed=confirmed.Union(candidates).ToArray()}};
                 }
                 var rawPool=WorkshopApi.BuildPlanPool(input,!request.OwnedOnly);
-                choices=DeduplicateChoices(rawPool,p.Current);
+                choices=DeduplicateChoices(rawPool,rawPool[0]);
                 rolls=new FastChoiceRoll[choices.Length];
                 configIds=new int[choices.Length];
                 for(int j=0;j<choices.Length;j++){

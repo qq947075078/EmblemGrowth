@@ -4,6 +4,25 @@ let wardrobe=null;
 const stages=['按原档案 · 仅比较','第一部','第二部','第三部 · 第 1 区间','第三部 · 第 2–3 区间','第三部 · 第 4 区间起'];
 const skillNames=['','战车兵之道 35','战车兵之道 45','战象兵之道 45'];
 function liveFloor(){return s.kit?.stage>=3?0:s.floor}
+function restrictMounts(k){return k?.stage===1&&[2,3,4].includes(k.route)}
+function mountAllowed(a,unit,k){
+ return !restrictMounts(k)||!!a?.firstPartOwner&&a.firstPartOwner===catalog.units[unit]?.portrait
+}
+function effectiveMount(cfg,unit,k){
+ if(!cfg?.animal||!restrictMounts(k))return cfg;
+ const a=catalog.jobs[cfg.job].animals.find(m=>m.id===cfg.animal);
+ if(mountAllowed(a,unit,k))return cfg;
+ const delta=a?.deltas?.[cfg.bond];
+ if(!delta)throw Error('请核对坐骑及友好度');
+ return {...cfg,animal:'',bond:0,rates:cfg.rates.map((v,i)=>Math.max(0,v-delta[i]))}
+}
+function mountHint(k,unit){
+ if(!k?.stage||k.stage===1&&!k.route)return '尚未确定篇章或路线，暂按已登记的坐骑计算。';
+ if(k.stage!==1)return '未装备时不加坐骑修正。';
+ if(k.route===1)return '凯伊篇第 5 章起可获取坐骑。请按实际装备填写。';
+ const special=mountList().find(a=>mountAllowed(a,unit,k));
+ return protagonistRoutes[k.route]+'第一部保留职业成长，'+(special?'仅本人装备'+special.name+'时计入坐骑成长。':'普通坐骑不增加成长率。')
+}
 function mountList(){
  return [...new Map(catalog.jobs.flatMap(j=>j.animals.map(a=>[a.id,{...a,type:j.mountType}]))).values()]
 }
@@ -13,7 +32,7 @@ function allowedJob(job,stage){
   (!stage||!([3,4].includes(job.certificate)&&stage<4||job.certificate===6&&stage<5))
 }
 function draftKit(){
- const a=current(s),k=clone(s.kit||{jobs:[],mounts:[],levels:1,minimum:0,required:[],stage:0,fame:0,elephant:0});
+ const a=rawCurrent(s),k=clone(s.kit||{jobs:[],mounts:[],levels:1,minimum:0,required:[],stage:0,fame:0,elephant:0});
  if(!k.jobs.includes(a.job))k.jobs.push(a.job);
  if(a.animal&&!k.mounts.some(m=>m.id===a.animal))k.mounts.push({id:a.animal,bond:a.bond});
  k.levels=Math.min(k.levels,99-lv());
@@ -25,11 +44,11 @@ function outfits(){
  const k=draftKit();
  wardrobe={k,profile:s,report:null,exam:null};
  return '<section class="card" id="rig" oninput="kitChanged(event)"><div class="line"><h2>我的配装</h2>'+seedBadge()+'</div>'+
- '<p class="hint">当前 '+txt(description(current(s)))+' · 只勾选本角色已经取得的资格和可用坐骑。</p>'+
+ '<p class="hint">当前 <span id="activeGear">'+txt(description(current(s)))+'</span> · 只勾选本角色已经取得的资格和可用坐骑。</p>'+
  '<details id="licenses" '+(!s.kit?'open':'')+'><summary id="licenseCount"></summary>'+
  '<div class="line"><label class="grow">筛选职业<input id="jobQuery" placeholder="输入职业名" maxlength="30"></label><button class="text" type="button" id="ownedOnly" aria-pressed="false" onclick="filterOwned(this)">仅已选</button></div>'+
  '<div id="jobShelf" class="shelf"></div><small>当前职业已锁定。取消勾选只更新清单，不增加证书或特殊物品。</small></details>'+
- '<details id="beasts"><summary id="beastCount"></summary><small>每种坐骑填写可用个体的友好度。未装备时不加坐骑修正。</small><div id="beastShelf"></div></details>'+
+ '<details id="beasts"><summary id="beastCount"></summary><small id="mountRule"></small><div id="beastShelf"></div></details>'+
  '<div class="grid two">'+input('rigLevels','连续升级数',k.levels,1,99-lv())+input('rigMin','每级最低涨项',k.minimum,0,9)+'</div>'+
  '<details id="rigOptions"><summary>必涨属性与权重</summary><div class="must">'+names.map((n,i)=>'<button id="need'+i+'" aria-pressed="'+k.required.includes(i)+'" onclick="needStat(this)">'+n+'</button>').join('')+'</div><div class="grid stats">'+names.map((n,i)=>input('rw'+i,n,s.weights[i],0,100)).join('')+'</div></details>'+
  '<details id="resources"><summary>篇章、考试与证书库存</summary>'+select('stage','当前篇章',stages,k.stage)+select('protagonist','主角路线',protagonistRoutes,k.route||0)+
@@ -85,22 +104,28 @@ function ownJob(i){
  clearRanks();drawJobs();updateProgress();examChoices()
 }
 function drawMounts(){
- const k=wardrobe.k;
- el('beastCount').textContent='可用坐骑 · '+k.mounts.length+'　友好度 0–5';
- el('beastShelf').innerHTML=catalog.units[s.unit].footOnly?'<p>该角色仅支持步行职业。</p>':mountList().map((a,i)=>{
+ const k=progressDraft(),all=mountList(),allowed=a=>mountAllowed(a,s.unit,k);
+ const equipped=current(s,k),count=all.filter(a=>allowed(a)&&k.mounts.some(m=>m.id===a.id)).length;
+ el('activeGear').textContent=description(equipped);
+ el('beastCount').textContent='可用坐骑 · '+count+(restrictMounts(k)?'　普通坐骑无成长加成':'　友好度 0–5');
+ el('mountRule').textContent=mountHint(k,s.unit);
+ el('beastShelf').innerHTML=catalog.units[s.unit].footOnly?'<p>该角色仅支持步行职业。</p>':all.map((a,i)=>{
+  if(!allowed(a))return '';
   const m=k.mounts.find(x=>x.id===a.id);
-  return '<div><button id="beast'+i+'" aria-pressed="'+!!m+'" '+(current(s).animal===a.id?'disabled':'')+' onclick="ownMount('+i+')">'+(m?'✓ ':'')+txt(a.name)+'<small>'+a.type+'</small></button>'+
+  return '<div><button id="beast'+i+'" aria-pressed="'+!!m+'" '+(equipped.animal===a.id?'disabled':'')+' onclick="ownMount('+i+')">'+(m?'✓ ':'')+txt(a.name)+'<small>'+a.type+'</small></button>'+
    (m?'<select id="bond7-'+i+'" aria-label="'+txt(a.name)+'友好度" onchange="setBond('+i+',this.value)">'+[0,1,2,3,4,5].map(v=>'<option '+(v===m.bond?'selected':'')+'>'+v+'</option>').join('')+'</select>':'')+'</div>'
  }).join('')
 }
 function ownMount(i){
- const k=wardrobe.k,{id}=mountList()[i];
- if(current(s).animal===id)return;
+ const k=wardrobe.k,a=mountList()[i],{id}=a,progress=progressDraft();
+ if(!mountAllowed(a,s.unit,progress)||current(s,progress).animal===id)return;
  k.mounts=k.mounts.some(x=>x.id===id)?k.mounts.filter(x=>x.id!==id):[...k.mounts,{id,bond:0}];
  clearRanks();drawMounts()
 }
 function setBond(i,value){
- wardrobe.k.mounts.find(x=>x.id===mountList()[i].id).bond=+value;clearRanks()
+ const a=mountList()[i];
+ if(!mountAllowed(a,s.unit,progressDraft()))return;
+ wardrobe.k.mounts.find(x=>x.id===a.id).bond=+value;clearRanks()
 }
 function needStat(b){
  b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');clearRanks()
@@ -125,7 +150,7 @@ function rigMode(exam){
 }
 function outfitInput(k){
  const kit=isSharedActive(s)?{...k,elephant:effectiveElephant(s)}:k;
- return {unit:s.unit,level:lv(),seed:s.seed,floor:s.floor,current:current(s),kit,
+ return {unit:s.unit,level:lv(),seed:s.seed,floor:s.floor,current:current(s,kit),kit,
    weights:s.weights,tickets:s.tickets,limits:effectiveLimits(s)}
 }
 function readKit(){
@@ -181,7 +206,8 @@ async function nextOutfit(id,profile){
  if(!levels){el('next').innerHTML='<h2>配装路线已完成</h2><p>'+goalStatus(g)+'</p>';return}
  const r=await rpc('outfits',outfitInput({...s.kit,levels,minimum:g.minimum,required:g.required}));
  if(id!==activeId||profile!==s||!el('next'))return;
- const row=r.rows.find(x=>x.config.job===g.outfit.job&&x.config.animal===g.outfit.animal&&x.config.bond===g.outfit.bond);
+ const outfit=effectiveMount(g.outfit,s.unit,s.kit);
+ const row=r.rows.find(x=>x.config.job===outfit.job&&x.config.animal===outfit.animal&&x.config.bond===outfit.bond);
  if(!row?.valid||g.index>0&&!row.active){
   el('next').innerHTML='<h2>请核对配装资格和面板</h2><p>原路线不可执行，请撤回或结束路线。</p>';return
  }
@@ -203,14 +229,21 @@ function examChoices(){
   }).join('');
  examRules()
 }
+function examLevelTip(tier){
+ const base=[5,20,35,45][tier],gap=base-lv();
+ const tip=tiers[tier]+'考试基准 Lv.'+base+'。';
+ if(gap<=0)return tip+'已达基准，仍须核对游戏通过率。';
+ const ceiling=[100,50,32,18,8,2][gap]??0;
+ return tip+'提前 '+gap+' 级，通过率上限 '+ceiling+'%。'
+}
 function examRules(){
  invalidateExam();
  const id=el('testJob').value,tier=id===''?-1:catalog.jobs[+id].certificate;
  el('examIcon').innerHTML=id===''?'':jobIcon(catalog.jobs[+id]);
  el('itemRow').hidden=tier<5;el('eligible7').checked=el('special7').checked=false;el('chance7').value=0;
  el('review7').disabled=tier<0;
- el('examRules').textContent=tier<0?'前两部中阶要求名声 4，高阶要求名声 8。请以游戏界面为准。':
-  tier<4?'扣除 '+tiers[tier]+'证 1 张，通过与否都消耗。':tier===4?'仅消耗战象兵专用证 1 张。':
+ el('examRules').textContent=tier<0?'前两部中级需名声 4，上级需名声 8。考试基准分别为 Lv.20 和 Lv.35，提前报考会降低通过率上限。':
+  tier<4?examLevelTip(tier)+'扣除 '+tiers[tier]+'证 1 张，通过与否都消耗。':tier===4?'仅消耗战象兵专用证 1 张。':
   '仅 100% 可报考。返还资格本身不推进种子。请在游戏实际返还后移除旧资格，并确认对应专属物品在手。'
 }
 function testInput(){
@@ -310,5 +343,5 @@ function setAccess(box,key,i){
  updateProgress();examChoices();clearRanks()
 }
 function resetAccess(){
- wardrobe.k.confirmed=[];wardrobe.k.inherited=[];updateProgress();drawJobs();examChoices();clearRanks()
+ wardrobe.k.confirmed=[];wardrobe.k.inherited=[];updateProgress();drawJobs();drawMounts();examChoices();clearRanks()
 }

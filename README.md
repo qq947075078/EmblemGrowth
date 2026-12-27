@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 纯离线种子反解、手动/自动凹点规划与全队培养助手**  
 *Air-Gapped Android RNG Seed Solver, Manual/Auto Growth Planner & Team Resource Optimizer for Fire Emblem: Fortune's Weave*
 
-[![Version](https://img.shields.io/badge/Version-v1.21.3-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.21.4-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Privacy-0%20Network%20Permissions%20%7C%20100%25%20Offline-d49436?style=flat-square)](#)
@@ -29,6 +29,10 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.21.4 · P36 第一部坐骑与考试等级（本地版）
+
+在「凹点 → 工具 → 配装 → 篇章、考试与证书库存」选择第一部和主角路线。迪托利希、赛奥朵拉、蕾达篇保留骑乘职业本身的成长，普通坐骑不再额外加成。旧配装和友好度会保留。资格考试会显示各阶基准等级及提前考试的通过率上限。详见 [P36 规则与验收](docs/开发与验收_P36.md)。
 
 ## v1.21.3 · P35 种子核对进度
 

@@ -58,9 +58,10 @@ public static class OutfitPlanner
     internal static Config Resolve(Input p,int id,Mount? mount,int level)
     {
         var j=Job(id);
+        if(mount!=null&&!MountGrowth.Applies(p,mount.Id))mount=null;
         int bonus=Bonus(j,level),bond=mount?.Bond??0;
         string animal=mount?.Id??"";
-        var active=p.Current;
+        var active=MountGrowth.Effective(p.Unit,p.Kit,p.Current);
         bool same=active.Job==id&&active.Animal==animal&&(animal==""||active.Bond==bond);
         // Preserve live manual rates on the current setup. Apply only the delta
         // at automatic skill thresholds, without copying overrides to other jobs.
@@ -84,7 +85,7 @@ public static class OutfitPlanner
             if(!ProgressRules.Eligible(p,id))continue;
             choices.Add((id,null));
             foreach(var mount in p.Kit.Mounts)
-                if(Job(id).CanDeploy(Data.Animals[mount.Id]))choices.Add((id,mount));
+                if(MountGrowth.Applies(p,mount.Id)&&Job(id).CanDeploy(Data.Animals[mount.Id]))choices.Add((id,mount));
         }
         return choices.ToArray();
     }
@@ -150,6 +151,7 @@ public static class OutfitPlanner
         if(p.Unit<0||p.Unit>=Data.UnitRoster.Length)throw new ArgumentException("角色不存在");
         var unit=Data.UnitRoster[p.Unit];
         Validate(p,unit);
+        p=p with {Current=MountGrowth.Effective(p.Unit,p.Kit,p.Current)};
         if(p.Exam is {} exam){
             var receipt=Review(p,unit,exam);
             if(exam.Passed!=null)return new([],receipt);
