@@ -3,6 +3,13 @@ using FEFWRNGSolver.Domain;
 using System.Diagnostics;
 using static EmblemGrowth.Engine;
 
+if(args.Contains("--exam-ceiling")){
+    int[] expected=[100,50,32,18,8,2,0,0];
+    int[] levels=[5,20,35,45];
+    for(int t=0;t<4;t++)for(int i=0;i<expected.Length;i++)
+        if(ProgressRules.ExamCeiling(t,levels[t]-i)!=expected[i])throw new Exception("exam ceiling");
+    Console.WriteLine("PASS 32 exam ceiling boundaries");return;
+}
 if(args.Contains("--p30")){P30Audit.Run();return;}
 if(args.Contains("--p19")){
     try{FreeAudit.Run();}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=1;}

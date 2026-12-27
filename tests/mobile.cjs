@@ -71,6 +71,10 @@ const run=async()=>{
     catch(e){window.receive({id:p.id,error:e.message})}
   }});
   const click=async text=>{
+   if(['配装','培养','条件凹点'].includes(text)&&await page.locator('#morePlan').isVisible()){
+    if(!await page.locator('#planTools').isVisible())await page.click('#morePlan');
+    await page.locator('#planTools').getByText(text,{exact:true}).click();return;
+   }
    if(['反解','规划'].includes(text)){
     await page.locator('#nav').getByText('凹点').click();
     await page.locator('.segments').getByText(text,{exact:true}).click();return
@@ -95,6 +99,64 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--smart')){
+   const result=await page.evaluate(async()=>{
+    s.seed=1;s.verified=true;s.goal=null;s.tickets=3;s.levels=6;s.swaps=3;
+    s.kit={...draftKit(),stage:2,route:1,fame:8};
+    s.limits={stock:[2,2,2,0],tier:0};
+    const basis=outfitInput(s.kit),before=JSON.stringify(s);
+    const run=(fame,smartChanges,stock,more={})=>rpc('timeline',{basis:{...basis,kit:{...basis.kit,fame,...more},limits:{...basis.limits,stock}},end:lv()+6,points:[],smartChanges,unlimited:false});
+    const all=[2,2,2,0];
+    const r=await run(8,3,all);
+    r.rows.forEach((row,i)=>{
+     if(row.threshold==null)return;
+     const tier=catalog.jobs[row.config.job].certificate;
+     const gap=[5,20,35,45][tier]-(basis.level+i);
+     const ceiling=gap<=0?100:([0,50,32,18,8,2][gap]||0);
+     if(row.threshold>ceiling||row.ceiling!==ceiling)throw Error('impossible exam');
+    });
+    const pools=[];
+    for(const fame of [3,4,7,8]){
+     const b=await run(fame,3,all);
+     pools.push([...new Set(b.phases[0].jobs.filter(j=>!basis.kit.jobs.includes(j)).map(j=>catalog.jobs[j].certificate))]);
+    }
+    const first=r.rows.find(row=>row.threshold!=null)?.config.job;
+    const excluded=await run(8,3,all,{excluded:[catalog.jobs[first]?.code||'']});
+    return {pools,first,excluded:excluded.phases[0].jobs.includes(first),exams:r.exams,changes:r.changes,
+     noStock:(await run(8,3,[0,0,0,0])).exams,noSwap:(await run(8,0,all)).changes,
+     unchanged:JSON.stringify(s)===before};
+   });
+   console.log(result);
+   assert.deepEqual(result.pools.map(a=>[a.includes(1),a.includes(2)]),[[false,false],[true,false],[true,false],[true,true]]);
+   assert(result.exams>0&&result.exams<=3&&result.changes<=3&&result.unchanged);
+   assert(!result.excluded&&!result.noStock&&!result.noSwap);
+   await page.evaluate(()=>go(2));
+   await page.waitForSelector('.examForecast');
+   console.log(await page.innerText('.examForecast'));
+   assert.match(await page.innerText('.examForecast'),/考取/);
+   await page.screenshot({path:path.join(out,'p32-plan.png')});
+   await page.click('#morePlan');
+   await page.screenshot({path:path.join(out,'p32-tools.png')});
+   await page.click('#openWizard');
+   await page.click('#wsRunBtn');
+   await page.waitForSelector('#wsOutput .examForecast');
+   assert.match(await page.innerText('#wsOutput .examForecast'),/考取/);
+   await page.click('#wsOutput .examForecast button.secondary');
+   assert(await page.inputValue('#testJob'));
+   assert.deepEqual(errors,[]);
+   await page.evaluate(()=>{s.seed=1266728945;go(2)});
+   await page.waitForSelector('.examForecast');
+   console.log(await page.innerText('.examForecast'));
+   assert.equal(await page.locator('[onclick="confirmForecastLevel()"]').count(),1);
+   {
+    const start=await page.evaluate(()=>[lv(),s.tickets,s.kit.jobs.length]);
+    await page.click('[onclick="confirmForecastLevel()"]');await page.click('#yes');
+    await page.waitForFunction(l=>!savingAction&&lv()===l+1,start[0]);
+    assert.deepEqual(await page.evaluate(()=>[s.tickets,s.kit.jobs.length]),start.slice(1));
+    console.log('PASS forecast first level');
+   }
+   console.log('PASS P32 exam forecast and navigation');return;
+  }
   await check('p5-home');
   await click('队伍');await click('＋ 新建');await page.waitForSelector('#apply:enabled');await check('p5-new');
   if(process.argv.includes('--ime')){

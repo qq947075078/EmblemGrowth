@@ -44,7 +44,7 @@ function wsInit(){
    tickets:s.tickets,
    unlimited:!!s.timeline?.unlimited,
    swapMode:effectiveSwapMode(s)==='none'&&k.jobs.length>1?'kit':effectiveSwapMode(s),
-   swaps:s.swaps??3,
+   swaps:effectiveSwapMode(s)==='none'?3:(s.swaps??3),
    scope:'all',
    weights:s.weights.slice(),
    targets:s.limits?.stats?s.limits.stats.map((v,i)=>Math.min(s.limits.caps[i],v+Math.ceil((defaultEnd-lv())*0.45))):zero(),
@@ -757,6 +757,12 @@ async function runWorkshop(){
     rawPlan:{route:rep.route,pool,afterFirst:rep.afterFirst,levels,tickets:w.tickets,weights:w.weights.slice(),swapMode:w.swapMode,swaps:w.swaps,limits:lim}
    };
   }
+  if(res.mode==='plan'){
+   const valid=()=>id===activeId&&owner===s&&tab===12;
+   try{res.forecast=await examForecast(levels,w.tickets,w.weights,lim,w.swaps,valid)}
+   catch(e){res.forecast='<small>考证试算未完成 · '+txt(e.message)+'</small>'}
+   if(!valid())return;
+  }
   w.result=res;
   status.textContent='已完成路线计算（只读试算，未消耗证书）。';
   paintWorkshopOutput();
@@ -842,7 +848,7 @@ function paintWorkshopOutput(){
    '<button type="button" class="text" onclick="openProgressSync()">漏记找回进度 ›</button>'+
   '</div></section>';
  const riskHtml=r.mode==='timeline'&&r.rows.some(x=>x.threshold!=null)&&typeof timelineRiskBox==='function'?timelineRiskBox(r.rawTimeline.report,r.rawTimeline.basis):'';
- out.innerHTML=vizHtml+actionBar+(riskHtml?'<section class="card">'+riskHtml+'</section>':'')+tlHtml;
+ out.innerHTML=(r.forecast?'<section class="card examForecast">'+r.forecast+'</section>':'')+vizHtml+actionBar+(riskHtml?'<section class="card">'+riskHtml+'</section>':'')+tlHtml;
 }
 
 function wsPointsEditorHtml(w){

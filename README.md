@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 纯离线种子反解、手动/自动凹点规划与全队培养助手**  
 *Air-Gapped Android RNG Seed Solver, Manual/Auto Growth Planner & Team Resource Optimizer for Fire Emblem: Fortune's Weave*
 
-[![Version](https://img.shields.io/badge/Version-v1.20.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.21.0-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Privacy-0%20Network%20Permissions%20%7C%20100%25%20Offline-d49436?style=flat-square)](#)
@@ -29,6 +29,12 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.21.0 · P32 智能考证、凹点导航与输入框避让（本地版）
+
+进入「凹点 → 规划 → 设置篇章与名声」，核对路线、名声、已取得职业、可用坐骑和库存，保存清单后再规划。考证建议会提示先升级还是先考试，列出每级换职和涨点。实际考试请按游戏显示的合格率核对，预览不会扣证。
+
+「凹点 → 工具」可打开配装、图鉴、培养工作台、分阶段和无限制试算。通用包在 out/EmblemGrowth-1.21.0-universal.apk。[开发和实机验收](docs/开发与验收_P32.md)
 
 ## v1.20.1 · P31 输入框避让（本地候选版）
 

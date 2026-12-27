@@ -7,7 +7,8 @@
   if(Math.abs(innerWidth-width)>40){width=innerWidth;baseline=innerHeight}
   baseline=Math.max(baseline,innerHeight);
   const field=document.activeElement;
-  const editing=field?.matches('textarea,input:not([type=checkbox],[type=radio],[type=range],[type=button],[type=file],[readonly],[inputmode=none])');
+  const editing=field?.matches('textarea, input')&&!field.readOnly&&field.inputMode!=='none'&&
+   ['textarea','text','number','search','tel','url','email','password'].includes(field.type);
   const height=vv?.height??innerHeight, top=vv?.offsetTop??0;
   const open=editing && baseline-height>80;
   root.classList.toggle('ime',!!open);
@@ -23,12 +24,15 @@
    const page=p===document.scrollingElement;
    if(page || /auto|scroll/.test(getComputedStyle(p).overflowY)){
     const rect=p.getBoundingClientRect(), box=field.getBoundingClientRect();
-    const min=(page?top:Math.max(top,rect.top))+10;
-    const max=(page?top+height:Math.min(top+height,rect.bottom))-10;
+    const gap=Math.min(26,Math.floor(height/8));
+    const min=(page?top:Math.max(top,rect.top))+gap;
+    const max=(page?top+height:Math.min(top+height,rect.bottom))-gap;
     if(box.height<=max-min){
      if(box.bottom>max)p.scrollTop+=Math.ceil(box.bottom-max);
      else if(box.top<min)p.scrollTop-=Math.ceil(min-box.top);
-    }else if(box.top>=max || box.bottom<=min)p.scrollTop+=box.top-min;
+    }else if(box.bottom>max+gap || box.top<min-gap){
+     p.scrollTop+=box.top-(min-gap+4);
+    }
    }
    if(p.tagName==='DIALOG')break;
   }
@@ -132,6 +136,11 @@ function settingsPanel(){
  toggle('haptic','操作振动','确认、撤回时轻振，遵循系统触感设置')+
  toggle('vectorAvatar','纯矢量纹章头像','离线 SVG 纹章徽标替代游戏肖像（无第三方美术依赖）')+'</section>'
 }
+function togglePlanTools(){
+ const tools=el('planTools');
+ tools.hidden=!tools.hidden;
+ el('morePlan').setAttribute('aria-expanded',String(!tools.hidden));
+}
 let navBuilt=false;
 function drawDashboard(){
  document.body.dataset.page=tab;
@@ -151,17 +160,14 @@ function drawDashboard(){
   btn.onclick=()=>go(target);
  });
  const inPlan=[1,9,2,6,7,8,10,11,12].includes(tab);
- const subnav=inPlan?'<div class="segments subnav6"><button aria-pressed="'+(tab===1)+'" onclick="go(1)">反解</button><button aria-pressed="'+(tab===9)+'" onclick="go(9)">推演</button><button aria-pressed="'+(tab===2)+'" onclick="go(2)">规划</button><button aria-pressed="'+(tab===6)+'" onclick="go(6)">条件凹点</button><button aria-pressed="'+(tab===7)+'" onclick="go(7)">配装</button><button aria-pressed="'+(tab===8)+'" onclick="go(8)">培养</button></div>':'';
- const hubItems=[];
- if(inPlan&&s.seed!=null&&lv()<99){
-  hubItems.push('<button type="button" id="openWizard" class="hubChip'+(tab===12?' active':'')+'" onclick="go(12)"><b>🧭 培养工作台</b><span>向导 · 雷达图 · 方案</span></button>');
-  if(tab!==10)hubItems.push('<button type="button" id="openFree" class="hubChip" onclick="go(10)"><b>∞ 无限制</b><span>独立试算</span></button>');
-  if([2,8,10,12].includes(tab))hubItems.push('<button type="button" id="openTimeline" class="hubChip'+(tab===11?' active':'')+'" onclick="go(11)"><b>📅 分阶段</b><span>名声 · 补给</span></button>');
- }
- if([1,2,7,10,11,12].includes(tab)){
-  hubItems.push('<button type="button" class="hubChip" id="openAtlas" onclick="openAtlas()"><b>📖 图鉴</b><span id="atlasBadge">解锁任务 '+atlasLog(s).length+' / '+catalog.quests.length+'</span></button>');
- }
- const hubStrip=hubItems.length?'<div class="hubStrip" role="toolbar" aria-label="培养工具快捷入口">'+hubItems.join('')+'</div>':'';
+ const subnav=inPlan?'<div class="segments planTabs">'+[[1,'反解'],[9,'推演'],[2,'规划']].map(([i,label])=>'<button aria-pressed="'+(tab===i)+'" onclick="go('+i+')">'+label+'</button>').join('')+
+  '<button id="morePlan" aria-controls="planTools" aria-expanded="false" onclick="togglePlanTools()">'+({6:'条件凹点',7:'配装',8:'培养',10:'无限制',11:'分阶段',12:'工作台'}[tab]||'工具')+' ▾</button></div>':'';
+ const tool=(i,title,desc,id='')=>'<button type="button" '+(id?'id="'+id+'" ':'')+'class="hubChip'+(tab===i?' active':'')+'" onclick="go('+i+')"><b>'+title+'</b><span>'+desc+'</span></button>';
+ const ready=s.seed!=null&&lv()<99;
+ const hubStrip=inPlan?'<section hidden id="planTools" class="card"><h3>目标与配装</h3><div class="hubStrip">'+
+  tool(6,'条件凹点','指定必涨属性')+tool(7,'配装','职业、名声与考试')+tool(8,'培养','设定毕业面板')+
+  '<button type="button" class="hubChip" id="openAtlas" onclick="openAtlas()"><b>职业图鉴</b><span id="atlasBadge">解锁任务 '+atlasLog(s).length+' / '+catalog.quests.length+'</span></button></div>'+
+  (ready?'<h3>进阶规划</h3><div class="hubStrip">'+tool(12,'培养工作台','引导与方案对比','openWizard')+tool(11,'分阶段','未来名声与补给','openTimeline')+tool(10,'无限制','忽略预算，仅供试算','openFree')+'</div>':'<small>确定种子后可用进阶规划。</small>')+'</section>':'';
  const syncEntry=(tab===2||tab===4)&&s.seed!=null&&lv()<99?'<button class="text cta syncLink" id="openProgressSync" onclick="openProgressSync()">漏记升级或考试？找回当前进度 ›</button>':'';
  const adoptJump=tab===2&&typeof justAdoptedSeed!=='undefined'&&justAdoptedSeed===s.id&&s.seed!=null&&lv()<99
   ?'<div class="card adoptBanner" id="justAdoptedBanner"><div class="line"><div class="grow"><b>✓ 唯一种子已锁定</b><small>推荐使用培养工作台一键配置方向并预览毕业雷达图</small></div><button type="button" class="primary" id="goWorkshopAfterAdopt" onclick="justAdoptedSeed=null;go(12)">去工作台 ›</button></div></div>':'';

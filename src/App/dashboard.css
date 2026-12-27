@@ -221,8 +221,7 @@ body #training .templateList button[aria-pressed=true]{background:var(--ink);col
 #p9ModalBody .check7{display:flex;align-items:center;gap:8px;margin:12px 0;line-height:1.45}
 #p9ModalBody .check7 input{width:20px;height:20px;flex:none;accent-color:var(--leaf);margin:0}
 @media(max-width:360px){.p9StockGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.p9Filters button{font-size:11px;padding:4px 7px}}
-.subnav6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
-@media(max-width:480px){.subnav6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 .manualExam{background:var(--wash);border-left:3px solid var(--brass);padding:11px 13px}
 .manualRowBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .manualRowBtns .secondary{padding:6px 10px;font-size:13px;min-height:36px}
@@ -745,6 +744,17 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
  max-height:calc(var(--ime-height) - 10px)!important;
  overflow-y:auto!important;
 }
-.ime textarea{max-height:calc(var(--ime-height) - 32px)}
+.ime textarea{max-height:calc(var(--ime-height) - 68px)}
+.ime dialog[open]{padding-bottom:28px;scroll-padding-block:24px}
 @media(max-width:510px){.ime #matchesList{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ime #matchesList button{height:auto;min-height:48px}
+
+.planTabs{display:grid;grid-template-columns:repeat(3,1fr) 1.32fr;gap:4px}
+.planTabs button{min-height:42px;padding:6px 2px}
+#planTools[hidden]{display:none}
+#planTools .hubStrip{margin:9px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+#planTools h3{font-size:13px;color:var(--soft)}
+.examForecast{border-left:3px solid var(--leaf)}
+.examForecast small{margin-top:6px}
+.examForecast li{padding:7px 0;border-bottom:1px solid var(--line)}
+.examForecast ol{padding-left:20px}

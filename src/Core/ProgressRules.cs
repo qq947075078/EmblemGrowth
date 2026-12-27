@@ -39,6 +39,12 @@ public static class ProgressRules
         new("jura",5,0,"茱拉神殿委托",["JID_ヴァルキュリウム"]),
         new("aurora",5,0,"欧若拉神殿委托",["JID_バトルモンク"])
     ];
+    // Upper bound even with perfect skills. https://hyperwiki.jp/fefw/exam/
+    public static int ExamCeiling(int tier,int level)
+    {
+        int target=tier switch {0=>5,1=>20,2=>35,3=>45,_=>0};
+        return (target-level) switch {<=0=>100,1=>50,2=>32,3=>18,4=>8,5=>2,_=>0};
+    }
     public static bool Eligible(Input p,int job,bool exam=false)
     {
         var d=GrowthRateMasterData.Default;

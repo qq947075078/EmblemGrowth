@@ -462,7 +462,7 @@ async function run(){
     const b=currentBranch();b.inventory.stock=[8,2,1,0];b.ledger[0].after=invPair(b.inventory);
     await save('P25初始化');go(2)
    });
-   await page.waitForSelector('#openWizard');
+   await page.click('#morePlan');await page.waitForSelector('#openWizard');
    check('统一规划入口工具栏无堆叠溢出',await page.evaluate(()=>!!el('openWizard')&&!!el('openFree')&&!!el('openTimeline')&&!!el('openAtlas')&&document.documentElement.scrollWidth<=innerWidth),true);
    await page.click('#openWizard');await page.waitForSelector('#wsForm');
    check('快速模式默认折叠高级配置',await page.evaluate(()=>el('wsQuickBtn').getAttribute('aria-pressed')==='true'&&!el('wsAdvancedFold').open),true);
@@ -649,7 +649,7 @@ async function run(){
     s.kit={jobs:[6],mounts:[],stage:1,levels:1,fame:6,route:1,elephant:0,minimum:0,required:[]};
     await save();go(2)
    });
-   await page.click('#openTimeline');
+   await page.click('#morePlan');await page.click('#openTimeline');
    await page.fill('#tlEnd','40');await page.click('#tlAdd');
    await page.fill('#tlLevel0','23');await page.fill('#tlFame0','8');
    await page.evaluate(()=>document.querySelector('[data-tjob="30"]').click());
@@ -744,7 +744,7 @@ async function run(){
     return results
    });
    const toggle=key=>page.locator('[data-quest="'+key+'"]').click();
-   const open=async r=>{await page.click('#openAtlas');await page.selectOption('#atlasRoute',String(r))};
+   const open=async r=>{if(!await page.locator('#openAtlas').isVisible())await page.click('#morePlan');await page.click('#openAtlas');await page.selectOption('#atlasRoute',String(r))};
    const save=async()=>{await page.click('#atlasSave');await page.waitForSelector('#p9Modal',{state:'hidden'})};
    await open(0);
    check('职业任务引用完整',await page.evaluate(()=>catalog.quests.length===17&&catalog.quests.every(q=>q.jobs.every(id=>catalog.jobs.some(j=>j.code===id&&j.gate)))),true);
@@ -1132,7 +1132,7 @@ async function run(){
     s.kit={jobs:[6],mounts:[],stage:1,levels:1,fame:10,route:2,confirmed:catalog.jobs.map((_,i)=>i),elephant:0,minimum:0,required:[]};
     await save();go(2)
    });
-   await page.waitForSelector('#route .planStep');await page.click('#openFree');
+   await page.waitForSelector('#route .planStep');await page.click('#morePlan');await page.click('#openFree');
    await page.fill('#freeLevels','5');
    const saved=await page.evaluate(()=>JSON.stringify(archive));
    await page.click('#runFree');await page.waitForSelector('.freeStep');

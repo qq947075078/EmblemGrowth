@@ -11,11 +11,11 @@ internal static class TimelinePlanner
 {
     public record Milestone(int Level,int Stage,int Fame,string[] Jobs,int[]? Supply=null);
     public record Request(Input Basis,int End,bool Unlimited,Milestone[] Points,
-        int[]? Targets=null,int[]? Hard=null,bool AllowExtraExam=false,int ExtraExamTier=0);
+        int[]? Targets=null,int[]? Hard=null,bool AllowExtraExam=false,int ExtraExamTier=0, int? SmartChanges=null,bool OwnedOnly=false);
     sealed record Node(ulong Owned,int Last,int Exams,int ExtraExams,int Changes,int Score,int HardGap,int Gap,
         uint Seed,Stat9 Panel,Node? Parent,Config Config,uint RollSeed,int? Threshold,int ExtraSkips,uint ExamSeed);
-    readonly record struct CapKey(ulong Owned,int Last,int ExtraExams,Stat9 Panel);
-    readonly record struct FastKey(ulong Owned,int Last,int ExtraExams);
+    readonly record struct CapKey(ulong Owned,int Last,int ExtraExams,Stat9 Panel,int Changes);
+    readonly record struct FastKey(ulong Owned,int Last,int ExtraExams,int Changes);
     readonly record struct CachedRoll(uint Next,Stat9 Gains,int Score);
 
     static void ComputeGaps(Stat9 panel,int[]? targets,int[] hard,out int hardGap,out int gap)
@@ -77,6 +77,9 @@ internal static class TimelinePlanner
     {
         var p=request.Basis;
         var k=p.Kit;
+        bool smart=request.SmartChanges.HasValue;
+        if(smart&&(request.SmartChanges is <0 or >20||request.Unlimited||request.AllowExtraExam))
+            throw new ArgumentException("请核对考证规划的换职限制");
         var data=GrowthRateMasterData.Default;
         var roster=data.ClassRoster.ToArray();
         var points=request.Points;
@@ -114,6 +117,7 @@ internal static class TimelinePlanner
         int extraTier=request.ExtraExamTier;
         var stock=new int[5];
         if(p.Limits?.Stock is {} amounts)amounts.CopyTo(stock,0);
+        if(smart&&p.Limits?.Stock==null)Array.Fill(stock,p.Tickets,0,4);
         stock[4]=k.Elephant;
         var tiers=roster.Select(Certificate).ToArray();
         ulong owned=k.Jobs.Aggregate(0UL,(mask,j)=>mask|(1UL<<j));
@@ -143,7 +147,14 @@ internal static class TimelinePlanner
             byte floor=stage>=3?(byte)0:p.Floor;
             if(m!=null||level==p.Level||level is 35 or 45){
                 var input=p with {Level=level,Floor=floor,Kit=k with {Stage=stage,Fame=fame,Confirmed=confirmed.ToArray()}};
-                var rawPool=WorkshopApi.BuildPlanPool(input,true);
+                // Ordinary classes can be recommended provisionally. Never infer task,
+                // special-item or unique qualifications from fame alone.
+                if(smart&&!request.OwnedOnly){
+                    var candidates=Enumerable.Range(0,roster.Length)
+                        .Where(j=>tiers[j] is >=0 and <=3 && ProgressRules.Rule(roster[j].Id)==null);
+                    input=input with {Kit=input.Kit with {Confirmed=confirmed.Union(candidates).ToArray()}};
+                }
+                var rawPool=WorkshopApi.BuildPlanPool(input,!request.OwnedOnly);
                 choices=DeduplicateChoices(rawPool,p.Current);
                 rolls=new FastChoiceRoll[choices.Length];
                 configIds=new int[choices.Length];
@@ -198,7 +209,7 @@ internal static class TimelinePlanner
                         uint seed=baseSeed;
                         int? threshold=null;
                         if(exam){
-                            if(tier<0)continue;
+                            if(tier<0||smart&&tier>=5)continue;
                             if(!request.Unlimited){
                                 if(from.Exams+skip+1>p.Tickets)continue;
                                 if(tier<=4){
@@ -207,6 +218,7 @@ internal static class TimelinePlanner
                                 }
                             }
                             threshold=CertificationExam.GetMinimumPassRate(seed,out var next);
+                            if(smart&&threshold>ProgressRules.ExamCeiling(tier,level))continue;
                             if(tier>=5)threshold=100;
                             seed=next;
                         }
@@ -239,13 +251,15 @@ internal static class TimelinePlanner
                         int newExams=from.Exams+skip+(exam?1:0);
                         int newExtra=from.ExtraExams+skip;
                         int newChanges=from.Changes+(last==from.Last?0:1);
+                        if(smart&&newChanges>request.SmartChanges)continue;
+                        int changeKey=smart?newChanges:0;
                         ComputeGaps(nextPanel,activeTargets,hard,out int newHardGap,out int newGap);
                         if(usePanelKey){
-                            var key=new CapKey(newOwned,last,newExtra,nextPanel);
+                            var key=new CapKey(newOwned,last,newExtra,nextPanel,changeKey);
                             if(!capLayer!.TryGetValue(key,out var best)||BetterValues(newHardGap,newGap,newScore,newExams,newChanges,best))
                                 capLayer[key]=new Node(newOwned,last,newExams,newExtra,newChanges,newScore,newHardGap,newGap,nextSeed,nextPanel,from,c,seed,threshold,skip,baseSeed);
                         }else{
-                            var key=new FastKey(newOwned,last,newExtra);
+                            var key=new FastKey(newOwned,last,newExtra,changeKey);
                             if(!fastLayer!.TryGetValue(key,out var best)||BetterValues(newHardGap,newGap,newScore,newExams,newChanges,best))
                                 fastLayer[key]=new Node(newOwned,last,newExams,newExtra,newChanges,newScore,newHardGap,newGap,nextSeed,nextPanel,from,c,seed,threshold,skip,baseSeed);
                         }
@@ -276,6 +290,7 @@ internal static class TimelinePlanner
             rows.Add(new {
                 n.Config,
                 n.Threshold,
+                ceiling=smart&&n.Threshold!=null?ProgressRules.ExamCeiling(tiers[n.Config.Job],lv):(int?)null,
                 extraExams=n.ExtraSkips,
                 extraTier=n.ExtraSkips>0?extraTier:(int?)null,
                 Step=step,
@@ -283,6 +298,8 @@ internal static class TimelinePlanner
             });
         }
         return new {
+            afterFirst=smart?OutfitPlanner.Resolve(p,path[0].Config.Job,
+                path[0].Config.Animal==""?null:new Mount(path[0].Config.Animal,path[0].Config.Bond),p.Level+1):null,
             winner.Score,winner.Exams,winner.Changes,extraExams=winner.ExtraExams,
             gap=winner.Gap,hardGap=winner.HardGap,limited,phases,rows,
             gains=winner.Panel.Sub(initial).ToArray()
