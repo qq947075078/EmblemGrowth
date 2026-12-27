@@ -99,6 +99,57 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--recover')){
+   await page.setViewportSize({width:360,height:780});
+   const fixture=await page.evaluate(async()=>{
+    s.seed=1266728945;s.verified=true;
+    const cfg={...current(s),unit:s.unit};
+    const rates=await rpc('setup',cfg);
+    const stream=await rpc('plan',{seed:s.seed,rates,levels:14,tickets:0,weights:s.weights,floor:s.floor});
+    const steps=stream.route.steps, start=20-lv()+2;
+    const rows=steps.slice(start,start+2).map(t=>t.gains);
+    const panel=[30,16,9,15,13,11,6,9,14];
+    const end=panel.map((n,i)=>n+rows[0][i]+rows[1][i]);
+    openProgressSync();
+    return {panel,end,rows,before:steps[start].seed,after:steps[start+2].seed}
+   });
+   await page.fill('#syncLevel','20');
+   await page.fill('#syncMax','8');
+   assert.match(await page.innerText('#syncRowsHelp'),/20 → 21.*21 → 22/);
+   await page.screenshot({path:path.join(out,'p33-start.png')});
+   await page.click('#findProgress');await page.waitForSelector('#syncMatches .hint');
+   assert.match(await page.innerText('#syncMatches'),/匹配 9/);
+   assert.match(await page.innerText('#syncMatches'),/重点记下/);
+   assert.equal(await page.locator('#useSync').count(),0);
+   await page.fill('#syncRows',fixture.rows.map(row=>row.join('')).join('\n'));
+   const find=async()=>{await page.click('#findProgress');await page.waitForSelector('#syncMatches .hint');return page.evaluate(()=>syncDraft.result?.r)};
+   const replay=await find();
+   assert.equal(replay.level,20);assert.equal(replay.matches[0].seed,fixture.before);
+   await page.selectOption('#syncKeep','1');
+   assert.equal(await page.locator('#useSync').count(),0);
+   const kept=await find();
+   assert.equal(kept.level,22);assert.equal(kept.matches[0].seed,fixture.after);
+   await page.fill('#syncRows',fixture.rows[0].join('')+'\n222222222');
+   assert.equal(await find(),undefined);assert.match(await page.innerText('#syncMatches'),/第 2 行/);
+   await page.selectOption('#syncMode','1');
+   await page.fill('#syncEnd','22');
+   for(let i=0;i<9;i++)await page.fill('#syncStat'+i,String(fixture.panel[i]));
+   await page.click('#syncCaps99');
+   for(let i=0;i<9;i++)await page.fill('#syncFinal'+i,String(fixture.end[i]));
+   const result=await find();
+   assert.equal(result.matches[0].seed,fixture.after);
+   assert.deepEqual(result.matches[0].stats,fixture.end);
+   await page.locator('#useSync').scrollIntoViewIfNeeded();
+   await page.screenshot({path:path.join(out,'p33-result.png')});
+   await page.selectOption('#syncKeep','0');
+   const reset=await find();
+   assert.equal(reset.matches[0].seed,fixture.before);
+   assert.deepEqual(reset.matches[0].stats,fixture.panel);
+   assert(await page.evaluate(()=>el('p9Modal').scrollWidth<=el('p9Modal').clientWidth+1));
+   assert.deepEqual(errors,[]);
+   console.log('PASS Lv.20 to 22, ambiguity, conflict, panels, keep and rollback',fixture);
+   return;
+  }
   if(process.argv.includes('--smart')){
    const result=await page.evaluate(async()=>{
     s.seed=1;s.verified=true;s.goal=null;s.tickets=3;s.levels=6;s.swaps=3;

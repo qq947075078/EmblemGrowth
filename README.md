@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 纯离线种子反解、手动/自动凹点规划与全队培养助手**  
 *Air-Gapped Android RNG Seed Solver, Manual/Auto Growth Planner & Team Resource Optimizer for Fire Emblem: Fortune's Weave*
 
-[![Version](https://img.shields.io/badge/Version-v1.21.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.21.1-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Privacy-0%20Network%20Permissions%20%7C%20100%25%20Offline-d49436?style=flat-square)](#)
@@ -29,6 +29,12 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.21.1 · P33 找回当前进度
+
+从「首页」或「凹点 → 规划」打开「找回当前进度」。例如游戏角色已经 20 级，助手还停在 14 级，请填起点 20。先记面板并存档，再按同一职业、坐骑和友好度连续升级。可逐行记 20 → 21、21 → 22 的涨点，也可直接对比 20 级与 22 级的九项面板。
+
+读档后选回到 20 级，保留升级则选 22 级。只有匹配唯一时才能新建试算档。[找回进度说明与验收](docs/开发与验收_P33.md)
 
 ## v1.21.0 · P32 智能考证、凹点导航与输入框避让（本地版）
 

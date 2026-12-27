@@ -563,7 +563,7 @@ function fillSyncPanelFromArchive(){
   if(el('syncCap'+i))el('syncCap'+i).value=srcCaps[i];
  }
  resetProgressMatch();
- toast('已带入当前档案九维面板与上限');
+ toast('已复制旧数据，请按起点等级核对面板和上限');
 }
 function fillSyncCaps99(){
  for(let i=0;i<9;i++)if(el('syncCap'+i)&&el('syncCap'+i).value.trim()==='')el('syncCap'+i).value='99';
@@ -577,6 +577,7 @@ function clearSyncPanel(){
  resetProgressMatch();
 }
 function syncTapMark(i,unknown=false){
+ resetProgressMatch();
  syncTapOb[i]=unknown?-1:syncTapOb[i]===2?-1:syncTapOb[i]+1;
  const btn=el('syncTap'+i);
  if(!btn)return;
@@ -587,7 +588,7 @@ function syncTapMark(i,unknown=false){
 function syncTapAppendRow(){
  const ta=el('syncRows');
  if(!ta)return;
- const existing=ta.value.trim()?ta.value.trim().split(/\r?\n/).filter(x=>x.trim()):[];
+ const existing=syncLines();
  if(existing.length>=12)return toast('最多录入 12 行新观测');
  const line=syncTapOb.map(v=>v<0?'?':String(v)).join('');
  existing.push(line);
@@ -598,7 +599,36 @@ function syncTapAppendRow(){
   if(btn){btn.className='';btn.querySelector('strong').textContent='–';}
  }
  resetProgressMatch();
- toast('已追加第 '+existing.length+' 行观测：'+line);
+ toast('已记录 Lv.'+(+el('syncLevel').value+existing.length-1)+' → '+(+el('syncLevel').value+existing.length));
+}
+function syncLines(){
+ return el('syncRows').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+}
+function syncGuide(changed=''){
+ const start=Number(el('syncLevel').value);
+ const panels=el('syncMode').value==='1',lines=syncLines();
+ el('syncByRows').hidden=panels;
+ el('syncByPanel').hidden=!panels;
+ if(panels&&changed==='syncMode'){
+  el('syncPanelDetails').open=true;
+  if(!el('syncStat0').value)el('syncPanelDetails').scrollIntoView({block:'start'});
+ }
+ const last=el('syncEnd');
+ if(changed==='syncEnd')last.dataset.edited='1';
+ last.min=start+1;last.max=Math.min(99,start+12);
+ if(changed==='syncLevel'||changed==='syncMode'&&!last.dataset.edited)last.value=Math.min(99,start+Math.max(1,lines.length));
+ const end=panels?+last.value:start+lines.length;
+ const valid=Number.isInteger(start)&&start>=lv()&&start<99;
+ el('syncStartTitle').textContent=valid?'Lv.'+start+' 升级前的面板'+(panels?'（必填）':'（可选）'):'升级前的面板';
+ el('syncExample').textContent=valid?'助手停在 Lv.'+lv()+'，此前漏记 '+(start-lv())+' 次升级。先记下 Lv.'+start+' 的状态，建议存档后再升级。':'起点请填 '+lv()+' 至 98 之间的等级。';
+ el('syncTapAddBtn').textContent=start+lines.length>=99||lines.length>=12?'已到记录上限':'＋ 添加 Lv.'+(start+lines.length)+' → '+(start+lines.length+1)+' 的涨点';
+ el('syncTapAddBtn').disabled=start+lines.length>=99||lines.length>=12;
+ el('syncRowsHelp').textContent=valid?'第 1 行填 '+start+' → '+(start+1)+(start<98?'，第 2 行填 '+(start+1)+' → '+(start+2):'')+'。每行只填这一级的涨点。':'请先填写起点等级。';
+ const keep=el('syncKeep');
+ const complete=valid&&Number.isInteger(end)&&end>=start+(panels?1:0)&&end<=Math.min(99,start+12);
+ keep.options[0].textContent=valid?'读档回到 Lv.'+start:'读档回到起点';
+ keep.options[1].textContent=complete?'保留升级，停在 Lv.'+end:'保留升级';
+ el('syncSummary').textContent=complete?'观察 '+(end-start)+' 级 · 试算将从 Lv.'+(+keep.value?end:start)+' 开始':'请核对起止等级，最多观察 12 级。';
 }
 function openProgressSync(){
  if(s.seed==null||lv()>=99)return;
@@ -606,30 +636,42 @@ function openProgressSync(){
  const hasStoredPanel=!!(lim?.stats||s.baseStats);
  syncDraft={owner:s};
  syncTapOb=zero();
- openP9Modal('找回当前进度','<div id="syncForm" oninput="resetProgressMatch()">'+
-  '<p class="hint">从 '+txt(who(s))+' · Lv.'+lv()+' · 种子 '+s.seed+' 开始。本人每升级或参加一次考试推进一步，失败也算。换职不额外推进。</p>'+
-  input('syncLevel','漏记后、补录前的等级',lv(),lv(),98)+
+ openP9Modal('找回当前进度','<div id="syncForm" oninput="resetProgressMatch(event.target.id)">'+
+  '<p class="hint">'+txt(who(s))+' · 助手记录 Lv.'+lv()+'。记下现在的等级和面板，再升 1～2 级验证。可以逐级记录涨点，也可以只填前后两份面板。</p>'+
+  '<h3>1　从哪一级开始观察？</h3>'+
+  input('syncLevel','游戏里当前等级（开始观察前）',lv(),lv(),98)+
+  '<p class="hint" id="syncExample"></p>'+
   '<div class="grid two">'+input('syncMin','漏记考试最少次数',0,0,100000)+input('syncMax','漏记考试最多次数',100,0,100000)+'</div>'+
-  '<p class="hint">确定次数就把两栏填成相同值。按游戏默认成长率校准，不沿用自定义成长率。只知道等级时，先估计范围（跨度最多 10000），再用下方的实际涨点筛选。</p>'+
-  select('syncStage','当前篇章',stages,k.stage)+select('syncRoute','主角路线',protagonistRoutes,k.route||0)+input('syncFame','当前名声等级',k.fame,0,99)+
-  '<label>补录时的实际职业<span class="jobSelect"><span id="syncJobIcon"></span><select id="syncJob" onchange="syncMounts()">'+catalog.jobs.map((j,i)=>allowedJob(j,0)?'<option value="'+i+'" '+(i===c.job?'selected':'')+'>'+txt(j.name)+'</option>':'').join('')+'</select></span></label>'+
+  '<p class="hint">只算这名角色从助手最后记录到起点之间的考试，失败也算，换职不算。确定次数就两栏填一样，没考过都填 0。不确定可保留默认范围。</p>'+
+  '<h3>2　核对起点状态</h3>'+
+  '<p class="hint">按游戏默认成长率计算。观察期间保持同一职业、坐骑和友好度，不考试、不换装、不吃药。</p>'+
+  select('syncStage','起点篇章',stages,k.stage)+select('syncRoute','主角路线',protagonistRoutes,k.route||0)+input('syncFame','名声等级',k.fame,0,99)+
+  '<label>观察时的职业<span class="jobSelect"><span id="syncJobIcon"></span><select id="syncJob" onchange="syncMounts()">'+catalog.jobs.map((j,i)=>allowedJob(j,0)?'<option value="'+i+'" '+(i===c.job?'selected':'')+'>'+txt(j.name)+'</option>':'').join('')+'</select></span></label>'+
   '<div id="syncMounts"></div>'+select('syncBonus','成长技能（战车、战象按等级更新）',skillNames,c.bonus)+
   select('syncFloor','属性保底（第三部固定无保底）',['无','至少两项'],s.floor===2?1:0)+
-  '<details class="wsFold" id="syncPanelDetails"><summary>当前面板与封顶（可选）</summary>'+
-   '<p class="hint">在对应属性格子中直接输入补录前的实际值与上限；全部留空则不模拟封顶，也不沿用旧档面板。</p>'+
-   '<div class="syncPanelTools">'+(hasStoredPanel?'<button type="button" class="text" id="syncFillPanel" onclick="fillSyncPanelFromArchive()">带入当前档案面板</button>':'')+'<button type="button" class="text" id="syncClearPanel" onclick="clearSyncPanel()">清空全部</button></div>'+
-   syncStatGridHtml('syncStat','实际属性（9 项）',999)+
-   syncStatGridHtml('syncCap','属性上限（9 项）',999,'<button type="button" class="text" id="syncCaps99" onclick="fillSyncCaps99()">未填上限补 99</button>')+
+  '<details class="wsFold" id="syncPanelDetails"><summary id="syncStartTitle">升级前的面板</summary>'+
+   '<p class="hint">填写这次升级前的实际数值。临近封顶请填真实上限。逐级记录可全部留空，此时不模拟封顶，也不沿用旧面板。</p>'+
+   '<div class="syncPanelTools">'+(hasStoredPanel?'<button type="button" class="text" id="syncFillPanel" onclick="fillSyncPanelFromArchive()">复制旧档面板（需核对）</button>':'')+'<button type="button" class="text" id="syncClearPanel" onclick="clearSyncPanel()">清空起点面板</button></div>'+
+   syncStatGridHtml('syncStat','升级前实际属性',999)+
+   syncStatGridHtml('syncCap','属性上限',999,'<button type="button" class="text" id="syncCaps99" onclick="fillSyncCaps99()">未填上限补 99</button>')+
   '</details>'+
-  '<details class="wsFold" id="syncTapDetails"><summary>点按属性快捷录入一行升级（可选）</summary>'+
-   '<p class="hint">点按切换 +1 / +2 / ? / 未涨，长按直接标 ?，点下方按钮追加到新观测列表。</p>'+
+  '<h3>3　录入后续升级</h3>'+
+  select('syncMode','记录方式',['逐级填写涨点（推荐）','只比较升级前后面板'],0)+
+  '<div id="syncByPanel" hidden><p class="hint">先在上方填起点面板和上限。连续升级后，填写最后一级的完整面板，不用算差值。中间每级的涨点可以不记。</p>'+
+   input('syncEnd','升级后的等级',lv()+1,lv()+1,Math.min(99,lv()+12))+
+   syncStatGridHtml('syncFinal','升级后实际属性',999)+'</div>'+
+  '<div id="syncByRows"><p class="hint" id="syncRowsHelp"></p>'+
+  '<details class="wsFold" id="syncTapDetails"><summary>点选涨点，自动生成一行</summary>'+
+   '<p class="hint">点按切换 +1 / +2 / ? / 未涨。选完请点下方添加按钮。</p>'+
    '<div class="grid gains">'+names.map((n,i)=>'<button type="button" id="syncTap'+i+'" oncontextmenu="event.preventDefault();syncTapMark('+i+',true)" onclick="syncTapMark('+i+')">'+n+'<strong>–</strong></button>').join('')+'</div>'+
-   '<button type="button" class="secondary cta" id="syncTapAddBtn" onclick="syncTapAppendRow()">＋ 追加为一行新观测</button>'+
+   '<button type="button" class="secondary cta" id="syncTapAddBtn" onclick="syncTapAppendRow()">添加本级涨点</button>'+
   '</details>'+
-  '<label>新观测 · 每次升级一行，最多 12 行<textarea id="syncRows" rows="3" placeholder="例如 010100110（或使用上方点按快捷录入）"></textarea></label>'+
-  '<p class="hint">'+names.join('、')+'。未涨填 0，涨点填 1 或 2，不确定填 ?。从上方等级开始，保持配装连续升级，不穿插考试。可先存档再观察。</p>'+
-  select('syncKeep','核对后的游戏位置',['读档回到补录前 / 只看预览','已保留补录的升级'],0)+
-  '</div><button id="findProgress" class="primary cta" onclick="findProgress()">筛选当前位置</button><div id="syncMatches" aria-live="polite"></div>');
+  '<label>每级一行，最多 12 级<textarea id="syncRows" rows="3" placeholder="例如 010100110"></textarea></label>'+
+  '<p class="hint">'+names.join('、')+'。未涨填 0，涨点填 1 或 2，看不清填 ?。已知准确考试次数时可以不升级，直接查找。</p></div>'+
+  '<h3>4　游戏现在停在哪里？</h3>'+
+  select('syncKeep','选择读档或保留升级',['读档回到起点','保留升级'],0)+
+  '<p id="syncSummary" class="note"></p>'+
+  '</div><button id="findProgress" class="primary cta" onclick="findProgress()">查找匹配进度</button><div id="syncMatches" aria-live="polite"></div>');
  syncMounts()
 }
 function syncMounts(){
@@ -638,7 +680,8 @@ function syncMounts(){
  el('syncMounts').innerHTML=select('syncAnimal','当前坐骑',['无',...animals.map(a=>a.name)],j===c.job?animals.findIndex(a=>a.id===c.animal)+1:0)+input('syncBond','友好度',c.bond,0,5);
  resetProgressMatch()
 }
-function resetProgressMatch(){
+function resetProgressMatch(changed){
+ syncGuide(changed);
  syncDraft={owner:s};el('syncMatches').textContent=''
 }
 function readSyncPanelGrid(){
@@ -647,7 +690,7 @@ function readSyncPanelGrid(){
  const anyStat=rawStats.some(Boolean), anyCap=rawCaps.some(Boolean);
  if(!anyStat&&!anyCap)return {stats:null,caps:null};
  const stats=rawStats.map((v,i)=>{
-  if(v==='')throw Error('请补全「'+names[i]+'」的实际属性，或点「清空全部」留空');
+  if(v==='')throw Error('请补全「'+names[i]+'」的起点属性，或清空起点面板');
   if(!/^\d+$/.test(v))throw Error('「'+names[i]+'」实际属性须为 0 至 999 的整数');
   const n=+v;if(n<0||n>999)throw Error('「'+names[i]+'」实际属性须在 0 至 999 之间');
   return n;
@@ -672,26 +715,46 @@ async function findProgress(){
   if(!allowedJob(catalog.jobs[job],stage))throw Error('当前职业与篇章不符');
   if(catalog.jobs[job].certificate===5&&stage<=2&&stage!==0&&(route!==4||catalog.units[unit].portrait!=='U006'))throw Error('前两部舞者请核对蕾达本人及路线');
   const {stats,caps}=readSyncPanelGrid();
-  const rows=el('syncRows').value.trim().split(/\r?\n/).filter(x=>x.trim()).map(x=>{
-   const line=x.replace(/[ ,，、]/g,'');
-   if(!/^[012?]{9}$/.test(line))throw Error('每行请按界面顺序填写 9 个数字或问号');
+  const panels=el('syncMode').value==='1';
+  const endLevel=panels?number('syncEnd'):0;
+  if(panels&&!stats)throw Error('请先展开第 2 步，填入 Lv.'+now+' 的起点面板和上限');
+  const endStats=panels?names.map((name,i)=>{
+   if(!el('syncFinal'+i).value)throw Error('请填写升级后的「'+name+'」');
+   const value=number('syncFinal'+i);
+   if(value<stats[i]||value>caps[i]||value-stats[i]>2*(endLevel-now))
+    throw Error(name+' 的变化超出范围，请核对起点、终点和上限');
+   return value
+  }):null;
+  if(!panels&&syncTapOb.some(v=>v!==0))throw Error('点选的涨点还没有添加，请先点击「添加」');
+  const rows=panels?[]:syncLines().map((x,i)=>{
+   const line=x.replace(/[ ,，、]/g,'').replace(/？/g,'?');
+   if(!/^[012?]{9}$/.test(line))throw Error('第 '+(i+1)+' 行（Lv.'+(now+i)+' → '+(now+i+1)+'）请按顺序填 9 项，只能用 0、1、2 或 ?');
    return [...line].map(v=>v==='?'?-1:+v)
   });
+  const end=panels?endLevel:now+rows.length;
   const keep=!!+el('syncKeep').value;
-  const request={seed:s.seed,saved:lv(),now,min:number('syncMin'),max:number('syncMax'),stage,route,unit,stats,caps,rows,keep,floor:+el('syncFloor').value*2};
+  const request={seed:s.seed,saved:lv(),now,min:number('syncMin'),max:number('syncMax'),stage,route,unit,stats,caps,rows,keep,endLevel,endStats,floor:+el('syncFloor').value*2};
   if(request.min>request.max||request.max-request.min>10000)throw Error('请核对漏考范围，跨度最多 10000 次');
-  if(now+rows.length>99||keep&&now+rows.length>=99)throw Error('请核对等级，满级后没有可规划的升级');
+  if(end>99||end-now>12)throw Error('最多观察 12 级，且不能超过 Lv.99');
+  if(keep&&end===99)throw Error('已满级，无法继续规划。若已读档，请选择回到起点。');
   box.textContent='正在比对实机涨点…';
   cfg.rates=await rpc('setup',cfg);
   const r=await rpc('syncProgress',{...request,current:cfg});
   if(d!==syncDraft||s!==d.owner||el('syncMatches')!==box)return;
   const summary=r.matches.map(m=>'考试 '+m.exams+' 次 · 种子 '+m.seed).join('<br>');
-  box.innerHTML='<p class="note">范围内匹配 '+r.count+' 个位置 · Lv.'+r.level+'</p><small>'+summary+'</small>';
-  if(r.count!==1){
-   box.innerHTML+='<p class="hint">'+(r.count?'最多显示前 6 个。等级无法区分考试次数，请继续补录或缩小范围。':'请检查起点、考试范围、职业坐骑、属性上限与保底。')+'</p>';return
+  box.innerHTML='<p class="note">范围内匹配 '+r.count+' 个位置'+(r.count===1?' · 从 Lv.'+r.level+' 续算':'')+'</p><small>'+summary+'</small>';
+  if(!r.count){
+   const where=!panels&&rows.length?(r.matchedRows?'前 '+r.matchedRows+' 行仍有匹配，':'')+'第 '+(r.matchedRows+1)+' 行（Lv.'+(now+r.matchedRows)+' → '+(now+r.matchedRows+1)+'）开始无匹配。':'升级前后面板未匹配。';
+   box.innerHTML+='<p class="hint">'+where+'请检查起点、此前考试次数、职业、坐骑、上限与保底。</p>';return
   }
+  if(r.count>1){
+   const hint=end<99&&end-now<12?'请继续观察 Lv.'+end+' → '+(end+1)+(r.focus>=0?'，重点记下「'+names[r.focus]+'」的涨点，可将候选缩至最多 '+r.worst+' 个。':'，记录全部涨点。')+(panels?'更新终点等级与面板，保留原起点。':'在原记录后追加一行。'):'请缩小此前考试次数范围或补全不确定的涨点。';
+   box.innerHTML+='<p class="hint">尚不能确定位置。'+hint+(r.count>6?' 仅显示前 6 个候选。':'')+'</p>';return
+  }
+  const next=r.matches[0].next;
+  if(next)box.innerHTML+='<p class="hint">继续观察可核对 Lv.'+end+' → '+(end+1)+' 的预测涨点（不计入续算）：'+fmt(next)+'</p>';
   d.result={r,route,stage,fame,caps};
-  box.innerHTML+='<p class="hint">仅在所填范围与配置下唯一。请核对范围和下一步涨点。创建独立试算档，不补扣证书，不继承过期的目标和资格，原档不变。</p><button class="primary cta" id="useSync" onclick="useProgress()">从此位置开始试算</button>'
+  box.innerHTML+='<p class="hint">'+(end===now?'仅按考试次数定位，未用涨点验证。':'仅在所填范围与配置下唯一。')+'新建独立试算档，原档不变。需重新登记证书和其他资格。</p><button class="primary cta" id="useSync" onclick="useProgress()">从 Lv.'+r.level+' 开始试算</button>'
  }catch(e){if(d===syncDraft)box.textContent=e.message}
 }
 async function useProgress(){

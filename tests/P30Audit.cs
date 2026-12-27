@@ -45,6 +45,25 @@ static class P30Audit
         var r=JsonSerializer.SerializeToElement(ProgressRecovery.Find(request));
         Require(r.GetProperty("count").GetInt32()==1&&r.GetProperty("matches")[0].GetProperty("seed").GetUInt32()==seed,"recovery");
         Require(JsonSerializer.SerializeToElement(ProgressRecovery.Find(request with {Rows=[]})).GetProperty("count").GetInt32()==31,"ambiguous");
+        // A cumulative observation must retain the true seed even with caps
+        // and repeated +2 rolls. Exercise both application positions.
+        int[] caps=Enumerable.Repeat(32,9).ToArray(),initial=[32,31,10,12,13,9,12,5,30];
+        var high=cfg with {Rates=[200,200,60,70,50,55,45,80,95]};
+        var anchor=p.Seed;
+        for(int n=0;n<8;n++)anchor=RandomLevelUp.GetNextGrowthSeed(anchor);
+        var panel=initial.ToArray();uint finish=anchor;
+        for(int n=0;n<2;n++){
+            var step=Engine.Level(finish,high.Rates,2,panel,caps);
+            for(int i=0;i<9;i++)panel[i]+=step.Gains[i];
+            finish=step.Next;
+        }
+        var pair=request with {Now=20,Min=2,Max=2,Rows=[],Current=high,Stats=initial,Caps=caps,EndLevel=22,EndStats=panel};
+        foreach(bool keep in new[]{true,false}){
+            var result=JsonSerializer.SerializeToElement(ProgressRecovery.Find(pair with {Keep=keep}));
+            var hit=result.GetProperty("matches")[0];
+            Require(result.GetProperty("level").GetInt32()==(keep?22:20)&&hit.GetProperty("seed").GetUInt32()==(keep?finish:anchor)
+                &&hit.GetProperty("stats").Deserialize<int[]>()!.SequenceEqual(keep?panel:initial),"capped panel pair");
+        }
         var member=new TeamOptimizer.MemberRequest("a","QA",false,0,0,3,34,p.Seed,2,cfg with {Job=13},kit with {Jobs=[13]},w,null,13);
         var basis=p with {Level=34,Current=member.Current,Kit=member.Kit};
         var score=0;seed=p.Seed;
