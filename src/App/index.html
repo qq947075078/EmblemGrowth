@@ -128,7 +128,7 @@ const zero=()=>Array(9).fill(0),total=a=>a.reduce((b,c)=>b+c,0),fmt=a=>a.map((v,
 let archive,catalog,s,tab=4,editing=-1,ob=zero(),busy=false,pending={},seq=0,timer,planned,activeId=0;
 function toast(msg){el('toast').textContent=msg;el('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>el('toast').hidden=true,3200)}
 window.onunhandledrejection=e=>toast(e.reason.message);
-function ask(title,text,fn){el('question').textContent=title;el('detail').textContent=text;el('yes').onclick=()=>{el('dialog').close();fn()};el('dialog').showModal()}
+function ask(title,text,fn,confirmLabel='确认'){el('yes').textContent=confirmLabel;el('yes').classList.toggle('deleteConfirm',confirmLabel==='确认删除');el('question').textContent=title;el('detail').textContent=text;el('yes').onclick=()=>{el('dialog').close();fn()};el('dialog').showModal()}
 function fresh(demo=false){return {id:uid('p'),runId:archive?.activeRunId||'run_1',branchId:archive?.activeBranchId||'br_1',trial:false,unit:demo?3:2,job:demo?6:0,animal:'',bond:0,bonus:0,floor:2,base:demo?8:1,rates:[60,45,30,65,70,40,30,55,65],nick:'',demo,rows:demo?'010100010 100110111 111111011 010000110 110111111 010100110'.split(' ').map(x=>[...x].map(Number)):[],seed:null,solved:null,levels:5,tickets:4,weights:[1,4,1,4,2,1,1,1,1],done:[]}}
 const clone=x=>JSON.parse(JSON.stringify(x));
 const spec=x=>({job:x.job,animal:x.animal,bond:x.bond,bonus:x.bonus,rates:x.rates});

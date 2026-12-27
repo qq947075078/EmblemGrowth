@@ -98,7 +98,7 @@
         '<label style="display:flex;align-items:center;justify-content:space-between;gap:9px;margin:10px 0 2px"><b>启用面板与封顶</b>' + checkboxHtml('limPanel', panelOn) + '</label>' +
         '<p class="hint">九项顺序与记录页一致（HP → 魅力）。启用后每次升级加点累加到面板并裁至封顶；面板与封顶成对生效。</p>' +
         '<fieldset id="limPanelFields" style="border:0;margin:0;padding:0;min-width:0;opacity:' + (panelOn ? '1' : '.6') + '"' + (panelOn ? '' : ' disabled') + '>' +
-          '<h3>当前面板<small>0–999，默认 0</small></h3>' +
+          '<h3>当前面板<small>只填基本值，不含兵种、赋予等加成</small></h3>' +
           '<div class="grid stats">' + statInputs + '</div>' +
           '<h3 style="margin-top:10px">封顶上限<small>1–999，默认 99</small></h3>' +
           '<div class="grid stats">' + capInputs + '</div>' +

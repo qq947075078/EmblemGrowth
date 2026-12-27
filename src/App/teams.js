@@ -847,6 +847,7 @@ function team(){
   invCard+
   '<section class="card team"><div class="line"><h2>我的队伍 <small>'+allMembers.length+' 份档案</small></h2><div style="display:flex;gap:8px;align-items:center">'+(allMembers.length>1?'<button class="text" id="batchDeleteToggle" onclick="toggleTeamBatchMode()">'+(teamBatchMode?'完成':'批量删除')+'</button>':'')+'<button class="text" onclick="create()">＋ 新建</button></div></div>'+
   summaryStrip+filterBar+batchBar+
+  (!teamBatchMode&&allMembers.length>1?'<small class="holdTip">轻点切换，长按可删除指定档案</small>':'')+
   '<div class="grid squad">'+memberCards+'</div>'+
   (teamBatchMode
    ?'<button class="primary cta" id="batchDeleteConfirm" '+(teamBatchIds.size?'':'disabled')+' onclick="confirmBatchDelete()">删除已选（'+teamBatchIds.size+' 份）</button>'

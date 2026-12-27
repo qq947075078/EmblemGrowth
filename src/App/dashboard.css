@@ -762,3 +762,8 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
 #syncForm h3{margin:18px 0 8px;font-size:16px;color:var(--leaf)}
 #syncForm [hidden]{display:none}
 #syncSummary{font-weight:600}
+
+.holdTip{margin:6px 0 10px}
+.squad .member,.quickRow{-webkit-touch-callout:none;user-select:none;touch-action:pan-y pinch-zoom}
+.member.holding,.quickRow.holding{outline:2px solid var(--leaf);outline-offset:-2px}
+#dialog #yes.deleteConfirm{background:#ac3933;color:white;border-color:transparent}

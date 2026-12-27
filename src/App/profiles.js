@@ -1,5 +1,5 @@
 'use strict';
-function about(){return '<div class="card"><h3>纹章助手　1.21.1</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
+function about(){return '<div class="card"><h3>纹章助手　1.21.2</h3><p class="hint">非官方离线工具。仅支持随机成长，结果请以游戏实机为准。数据保存在本机，卸载会清除档案。</p><details><summary>角色头像来源</summary><p class="hint">主角肖像来自 Fire Emblem Wiki。其余头像来自 LPegasus / fe-fortune-s-weave 整理的 GameWith 图像。游戏美术归原权利人所有，本地预览。</p></details><details><summary>计算核心及许可</summary><p>FEFWRNGSolver · rusted-coil<br>github.com/rusted-coil/FEFWRNGSolver</p><pre>'+txt(catalog.license)+'</pre></details></div>'}
 function computePanelFromBase(profile,position){
  if(!profile?.baseStats||profile.baseStats.length!==9)return null;
  const out=profile.baseStats.slice();
@@ -17,18 +17,73 @@ function pick(i,reason="切换档案前",dest=4){
  s=target;rememberUnit();discard();planned=null;save(reason);go(dest)
 }
 function create(){setup(true)}
-function removeProfile(){
+function removeProfile(id=s.id,held=false){
+ if(busy||savingAction||restoreBusy)return toast('请等待当前操作完成');
  ensureArchiveV2();
- const mates=branchProfiles(archive.activeBranchId);
+ const branch=archive.activeBranchId, mates=branchProfiles(branch);
+ const target=mates.find(f=>f.id===id);
+ if(!target)return;
  if(mates.length<=1)return toast('当前分支至少需保留一份档案');
- ask('删除当前档案','将删除「'+who(s)+'」。可从最近 20 份快照或检查点中恢复。',()=>{
-  const deadId=s.id;
-  archive.files=archive.files.filter(f=>f.id!==deadId);
-  const next=archive.files.find(f=>f.branchId===archive.activeBranchId)||archive.files[0];
-  pick(archive.files.indexOf(next),"删除档案前",3);
-  toast('已删除档案')
- })
+ const active=target===s;
+ const label=who(target)+' · Lv.'+levelOf(target)+' · '+catalog.jobs[current(target).job].name;
+ const kind=(active?'当前':'')+(target.trial?'试算档':'正式档');
+ ask('删除这份'+kind+'？','「'+label+'」'+(active?'删除后将切换到同分支其他档案。':'删除后仍使用当前档案。')+
+  '操作前会保留快照，可在「更多 → 备份与恢复」找回。',async()=>{
+   if(archive.activeBranchId!==branch||!archive.files.includes(target))return toast('档案已变化，请重新选择');
+   const ok=await commitArchive(a=>{
+    const index=a.files.findIndex(x=>x.id===id&&x.branchId===branch);
+    if(index<0||a.activeBranchId!==branch)return false;
+    a.files.splice(index,1);
+    const next=a.files.find(x=>x.branchId===branch);
+    if(!next)throw Error('P9:当前分支至少需保留一份档案');
+    if(a.activeProfileId===id)a.activeProfileId=next.id;
+    a.index=a.files.findIndex(x=>x.id===a.activeProfileId)
+   },'删除档案前',{stay:true});
+   if(!ok){closeP9Modal();return}
+   closeP9Modal();teamBatchMode=false;teamBatchIds.clear();
+   discard();planned=null;go(3);toast('已删除「'+who(target)+'」')
+ },held?'确认删除':'确认')
 }
+
+// Delegate to both lists because filtering replaces their buttons.
+(()=>{
+ const card=e=>e.target.closest('.squad .member[data-pid],#quickRows .quickRow[data-pid]');
+ let press=null,blocked=null;
+ function cancel(){
+  if(!press)return;
+  clearTimeout(press.timer);press.node.classList.remove('holding');press=null
+ }
+ function show(node){
+  cancel();
+  if(!node.isConnected||node===blocked||teamBatchMode&&node.matches('.member'))return;
+  blocked=node;
+  removeProfile(node.dataset.pid,true)
+ }
+ document.addEventListener('pointerdown',e=>{
+  cancel();
+  blocked=null;
+  const node=card(e);
+  if(!node||!e.isPrimary||e.button!==0||teamBatchMode&&node.matches('.member'))return;
+  node.classList.add('holding');
+  press={node,id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>show(node),520)}
+ },true);
+ document.addEventListener('pointermove',e=>{
+  if(press&&e.pointerId===press.id&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancel()
+ },true);
+ for(const type of ['pointerup','pointercancel','scroll'])document.addEventListener(type,cancel,true);
+ window.addEventListener('blur',cancel);
+ document.addEventListener('contextmenu',e=>{
+  const node=card(e);if(!node)return;
+  e.preventDefault();
+  if(press?.node===node||e.pointerType!=='touch')show(node)
+ },true);
+ document.addEventListener('click',e=>{
+  if(blocked&&card(e)===blocked&&e.detail!==0){
+   e.preventDefault();e.stopImmediatePropagation();blocked=null
+  }
+ },true)
+})();
+
 function select(id,title,data,idx){return '<label>'+title+'<select id="'+id+'">'+data.map((v,i)=>'<option value="'+i+'" '+(idx===i?'selected':'')+'>'+txt(v)+'</option>').join('')+'</select></label>'}
 let draft,version=0;
 function setup(add=false,focusSection=''){
@@ -36,7 +91,7 @@ function setup(add=false,focusSection=''){
  draft=clone(add?fresh():s);
  const hasBase=Array.isArray(draft.baseStats)&&draft.baseStats.length===9;
  const bsVals=hasBase?draft.baseStats:zero();
- el('app').innerHTML='<div class="card"><div class="line"><h2>'+(add?'建立新档案':'档案设置')+'</h2><button class="text" id="dismiss">取消</button></div><input id="unit" type="hidden" value="'+draft.unit+'"><button id="chooseUnit" type="button" class="line" onclick="showRoster()"></button>'+jobField('job',draft.job)+'<div id="mount"></div>'+'<div class="grid two">'+input('base','记录起始等级',draft.base,1,99)+select('floor','成长保底',['无保底','至少 2 项'],draft.floor/2)+'</div><details id="baseStatsBox"'+(hasBase||focusSection==='baseStats'?' open':'')+'><summary>反解起始属性（可选 · Lv.<span id="baseStatsLv">'+draft.base+'</span> 初始面板）</summary><label style="display:flex;align-items:center;justify-content:space-between;gap:9px;margin:8px 0 4px"><b>记录起始九维属性</b><input type="checkbox" id="enableBaseStats" style="width:20px;height:20px;margin:0;flex:none;accent-color:#166653"'+(hasBase||focusSection==='baseStats'?' checked':'')+'></label><p class="hint">填写第 1 次观测升级前的九项属性（留空不影响反解）。采用种子后会自动按读档位置同步到推演与规划，直接预览凹点后的最终面板。</p><fieldset id="baseStatsFields" style="border:0;margin:0;padding:0;min-width:0"'+(hasBase||focusSection==='baseStats'?'':' disabled')+'>'+'<div class="grid stats">'+names.map((n,i)=>input('bs'+i,n,bsVals[i],0,999)).join('')+'</div></fieldset></details><label>档案名称<input id="nick" maxlength="18" placeholder="默认使用角色名" value="'+txt(draft.nick)+'"></label><details id="growthOptions"><summary>成长率与额外修正</summary><p class="hint">穆的成长预兆已计入。切换配置后会重新计算，请最后核对。</p>'+select('bonus','额外成长修正',['无','战车兵之道 35','战车兵之道 45','战象兵之道 45'],draft.bonus)+'<h3>合计成长率（%）</h3><div class="grid stats">'+names.map((n,i)=>input('r'+i,n,draft.rates[i],0,200)).join('')+'</div></details><button class="cta primary" id="apply">保存档案</button></div>';
+ el('app').innerHTML='<div class="card"><div class="line"><h2>'+(add?'建立新档案':'档案设置')+'</h2><button class="text" id="dismiss">取消</button></div><input id="unit" type="hidden" value="'+draft.unit+'"><button id="chooseUnit" type="button" class="line" onclick="showRoster()"></button>'+jobField('job',draft.job)+'<div id="mount"></div>'+'<div class="grid two">'+input('base','记录起始等级',draft.base,1,99)+select('floor','成长保底',['无保底','至少 2 项'],draft.floor/2)+'</div><details id="baseStatsBox"'+(hasBase||focusSection==='baseStats'?' open':'')+'><summary>反解起始属性（可选 · Lv.<span id="baseStatsLv">'+draft.base+'</span> 初始面板）</summary><label style="display:flex;align-items:center;justify-content:space-between;gap:9px;margin:8px 0 4px"><b>记录起始九维属性</b><input type="checkbox" id="enableBaseStats" style="width:20px;height:20px;margin:0;flex:none;accent-color:#166653"'+(hasBase||focusSection==='baseStats'?' checked':'')+'></label><p class="hint">填写第 1 次观测升级前的九项基本值，不含兵种、赋予等加成（留空不影响反解）。采用种子后会自动按读档位置同步到推演与规划，直接预览凹点后的最终面板。</p><fieldset id="baseStatsFields" style="border:0;margin:0;padding:0;min-width:0"'+(hasBase||focusSection==='baseStats'?'':' disabled')+'>'+'<div class="grid stats">'+names.map((n,i)=>input('bs'+i,n,bsVals[i],0,999)).join('')+'</div></fieldset></details><label>档案名称<input id="nick" maxlength="18" placeholder="默认使用角色名" value="'+txt(draft.nick)+'"></label><details id="growthOptions"><summary>成长率与额外修正</summary><p class="hint">穆的成长预兆已计入。切换配置后会重新计算，请最后核对。</p>'+select('bonus','额外成长修正',['无','战车兵之道 35','战车兵之道 45','战象兵之道 45'],draft.bonus)+'<h3>合计成长率（%）</h3><div class="grid stats">'+names.map((n,i)=>input('r'+i,n,draft.rates[i],0,200)).join('')+'</div></details><button class="cta primary" id="apply">保存档案</button></div>';
  updateChoice();scrollTo(0,0);el('dismiss').onclick=()=>go(tab);
  el('base').oninput=()=>{if(el('baseStatsLv'))el('baseStatsLv').textContent=el('base').value||'?'};
  el('enableBaseStats').onchange=()=>{el('baseStatsFields').disabled=!el('enableBaseStats').checked};
@@ -92,14 +147,14 @@ function setup(add=false,focusSection=''){
 function quickProfiles(){
  if(busy||savingAction||restoreBusy)return toast('请等待当前操作完成');
  if(branchProfiles(archive.activeBranchId).length<2)return go(3);
- openP9Modal('切换档案','<label>当前分支 · '+txt(currentBranch().name)+'<input type="search" id="quickQuery" placeholder="按昵称、角色或职业查找" oninput="filterProfiles()"></label><div id="quickRows"></div><button class="secondary cta" onclick="closeP9Modal();go(3)">管理队伍与分支</button>');
+ openP9Modal('切换档案','<label>当前分支 · '+txt(currentBranch().name)+'<input type="search" id="quickQuery" placeholder="按昵称、角色或职业查找" oninput="filterProfiles()"></label><small>轻点切换，长按可删除指定档案</small><div id="quickRows"></div><button class="secondary cta" onclick="closeP9Modal();go(3)">管理队伍与分支</button>');
  filterProfiles()
 }
 function filterProfiles(){
  const q=el('quickQuery').value.trim().toLowerCase();
  const rank=x=>x===s?-1:x.goal?0:1+((archive.recent||[]).indexOf(x.unitKey)<0?99:archive.recent.indexOf(x.unitKey));
  el('quickRows').innerHTML=branchProfiles(archive.activeBranchId).filter(x=>[who(x),unitName(x.unit),description(current(x))].join(' ').toLowerCase().includes(q))
- .sort((a,b)=>rank(a)-rank(b)).map(x=>'<button class="quickRow" aria-current="'+(x===s)+'" data-index="'+archive.files.indexOf(x)+'" onclick="quickPick(+this.dataset.index)">'+avatar(x.unit,true)+'<span><b>'+txt(who(x))+' · Lv.'+levelOf(x)+'</b><small>'+txt(description(current(x)))+' · '+txt(memberRouteLabel(x))+'</small></span><em>'+(x===s?'当前':x.trial?'试算':'›')+'</em></button>').join('')||'<p class="hint">当前分支没有匹配的角色</p>'
+ .sort((a,b)=>rank(a)-rank(b)).map(x=>'<button class="quickRow" data-pid="'+txt(x.id)+'" aria-current="'+(x===s)+'" data-index="'+archive.files.indexOf(x)+'" onclick="quickPick(+this.dataset.index)">'+avatar(x.unit,true)+'<span><b>'+txt(who(x))+' · Lv.'+levelOf(x)+'</b><small>'+txt(description(current(x)))+' · '+txt(memberRouteLabel(x))+'</small></span><em>'+(x===s?'当前':x.trial?'试算':'›')+'</em></button>').join('')||'<p class="hint">当前分支没有匹配的角色</p>'
 }
 async function quickPick(i){
  const f=archive.files[i];if(!f||f.branchId!==s.branchId||savingAction)return;

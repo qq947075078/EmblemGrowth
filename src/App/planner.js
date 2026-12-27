@@ -650,24 +650,24 @@ function openProgressSync(){
   '<div id="syncMounts"></div>'+select('syncBonus','成长技能（战车、战象按等级更新）',skillNames,c.bonus)+
   select('syncFloor','属性保底（第三部固定无保底）',['无','至少两项'],s.floor===2?1:0)+
   '<details class="wsFold" id="syncPanelDetails"><summary id="syncStartTitle">升级前的面板</summary>'+
-   '<p class="hint">填写这次升级前的实际数值。临近封顶请填真实上限。逐级记录可全部留空，此时不模拟封顶，也不沿用旧面板。</p>'+
+   '<p class="hint">点开每项能力，只填「基本值」，不加兵种、赋予、装备或坐骑。例：速度 21＝基本值 16＋兵种 4＋赋予 1，填 16。临近封顶请填基本值上限。逐级记录可全部留空，此时不模拟封顶，也不沿用旧面板。</p>'+
    '<div class="syncPanelTools">'+(hasStoredPanel?'<button type="button" class="text" id="syncFillPanel" onclick="fillSyncPanelFromArchive()">复制旧档面板（需核对）</button>':'')+'<button type="button" class="text" id="syncClearPanel" onclick="clearSyncPanel()">清空起点面板</button></div>'+
-   syncStatGridHtml('syncStat','升级前实际属性',999)+
+   syncStatGridHtml('syncStat','升级前基本值（不含兵种加成）',999)+
    syncStatGridHtml('syncCap','属性上限',999,'<button type="button" class="text" id="syncCaps99" onclick="fillSyncCaps99()">未填上限补 99</button>')+
   '</details>'+
   '<h3>3　录入后续升级</h3>'+
   select('syncMode','记录方式',['逐级填写涨点（推荐）','只比较升级前后面板'],0)+
-  '<div id="syncByPanel" hidden><p class="hint">先在上方填起点面板和上限。连续升级后，填写最后一级的完整面板，不用算差值。中间每级的涨点可以不记。</p>'+
+  '<div id="syncByPanel" hidden><p class="hint">先在上方填起点面板和上限。连续升级后，填写最后一级的九项基本值，仍不加兵种、赋予等加成。不用算差值。中间每级的涨点可以不记。</p>'+
    input('syncEnd','升级后的等级',lv()+1,lv()+1,Math.min(99,lv()+12))+
-   syncStatGridHtml('syncFinal','升级后实际属性',999)+'</div>'+
+   syncStatGridHtml('syncFinal','升级后基本值（不含兵种加成）',999)+'</div>'+
   '<div id="syncByRows"><p class="hint" id="syncRowsHelp"></p>'+
   '<details class="wsFold" id="syncTapDetails"><summary>点选涨点，自动生成一行</summary>'+
    '<p class="hint">点按切换 +1 / +2 / ? / 未涨。选完请点下方添加按钮。</p>'+
    '<div class="grid gains">'+names.map((n,i)=>'<button type="button" id="syncTap'+i+'" oncontextmenu="event.preventDefault();syncTapMark('+i+',true)" onclick="syncTapMark('+i+')">'+n+'<strong>–</strong></button>').join('')+'</div>'+
    '<button type="button" class="secondary cta" id="syncTapAddBtn" onclick="syncTapAppendRow()">添加本级涨点</button>'+
   '</details>'+
-  '<label>每级一行，最多 12 级<textarea id="syncRows" rows="3" placeholder="例如 010100110"></textarea></label>'+
-  '<p class="hint">'+names.join('、')+'。未涨填 0，涨点填 1 或 2，看不清填 ?。已知准确考试次数时可以不升级，直接查找。</p></div>'+
+  '<label>每级一行，最多 12 级<textarea id="syncRows" rows="3" placeholder="例如 110011000"></textarea></label>'+
+  '<p class="hint">'+names.join('、')+'。未涨填 0，涨点填 1 或 2，看不清填 ?。例如只涨 HP、力量、技巧、防守各 1 点，填 110011000。已知准确考试次数时可以不升级，直接查找。</p></div>'+
   '<h3>4　游戏现在停在哪里？</h3>'+
   select('syncKeep','选择读档或保留升级',['读档回到起点','保留升级'],0)+
   '<p id="syncSummary" class="note"></p>'+

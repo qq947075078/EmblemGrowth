@@ -691,7 +691,7 @@ function openStatusPanelOcr(){
  if(busy||savingAction||restoreBusy)return toast('请等待当前操作完成');
  statusOcrState=null;
  openP9Modal('角色状态面板截图识别（纯离线）',
-  '<p class="hint">右侧面板布局只识别九维当前值。上限沿用档案，未设置时默认 99，请按游戏核对。低置信度或模糊数字将标为未知，绝不根据种子猜数；需人工核对后才写入档案。</p>'+
+  '<p class="hint">截图只识别画面数字，不会自动扣除兵种、赋予等加成。请逐项核对为角色基本值。上限沿用档案，未设置时默认 99，请按游戏核对。低置信度或模糊数字将标为未知，绝不根据种子猜数；需人工核对后才写入档案。</p>'+
   '<label>截图布局<select id="statusOcrPreset">'+statusOcrPresets.map((p,i)=>'<option value="'+i+'">'+txt(p.name)+'</option>').join('')+'</select></label>'+
   '<input id="statusOcrFile" type="file" accept="image/*" hidden>'+
   '<button type="button" class="primary cta" id="statusOcrPickBtn" onclick="pickStatusOcrImage()">选择角色状态截图</button>'+

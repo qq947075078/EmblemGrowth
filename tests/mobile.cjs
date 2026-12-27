@@ -99,6 +99,51 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--hold')){
+   await click('队伍');
+   const original=await page.evaluate(()=>s.id);
+   const copy=async nick=>{
+    await page.click('#cloneProfileBtn');
+    await page.fill('#p9CloneNick',nick);
+    await page.click('#p9CloneTrial');
+    await page.waitForFunction(n=>s.nick===n&&!savingAction,nick);
+   };
+   const hold=async locator=>{
+    await locator.scrollIntoViewIfNeeded();
+    const box=await locator.boundingBox();
+    await page.mouse.move(box.x+30,box.y+20);
+    await page.mouse.down();await page.waitForTimeout(625);await page.mouse.up();
+   };
+   await copy('试算甲');await copy('试算乙');
+   const first=page.locator('.member').filter({hasText:'试算甲'});
+   await first.scrollIntoViewIfNeeded();
+   const b=await first.boundingBox();
+   await page.mouse.move(b.x+25,b.y+24);await page.mouse.down();
+   await page.mouse.move(b.x+25,b.y-20);await page.waitForTimeout(620);await page.mouse.up();
+   assert(!await page.locator('#dialog').isVisible());
+   await hold(first);
+   assert.match(await page.innerText('#detail'),/试算甲.*Lv/);
+   assert.equal(await page.innerText('#yes'),'确认删除');
+   await page.click('#dialog button:first-child');
+   assert.deepEqual(await page.evaluate(()=>[s.nick,archive.files.length]),['试算乙',3]);
+   await page.click('#switchProfile');
+   const row=page.locator('.quickRow').filter({hasText:'试算甲'});
+   await hold(row);
+   await page.screenshot({path:path.join(out,'p34-held.png')});
+   await page.click('#yes');
+   await page.waitForFunction(()=>!savingAction&&archive.files.length===2);
+   assert.equal(await page.evaluate(()=>s.nick),'试算乙');
+   await hold(page.locator('.member').filter({hasText:'试算乙'}));
+   await page.click('#yes');
+   await page.waitForFunction(()=>!savingAction&&archive.files.length===1);
+   assert.equal(await page.evaluate(()=>s.id),original);
+   await hold(page.locator('.member'));
+   assert(!await page.locator('#dialog').isVisible());
+   await page.reload();await page.waitForSelector('#nextButton');
+   assert.deepEqual(await page.evaluate(()=>[s.id,archive.files.length]),[original,1]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS hold, drag cancellation, quick delete, active fallback, last protection, restart');return;
+  }
   if(process.argv.includes('--recover')){
    await page.setViewportSize({width:360,height:780});
    const fixture=await page.evaluate(async()=>{
