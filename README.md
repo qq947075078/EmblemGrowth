@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 本地种子反解、手动与自动规划、全队培养与可选 AI 规划**
 *Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
-[![Version](https://img.shields.io/badge/Version-v1.23.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.23.1-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Default%20APK-0%20Network%20Permissions-d49436?style=flat-square)](#)
@@ -29,6 +29,12 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.23.1 · P41 工作台路线与考试说明修复（本地版）
+
+「培养工作台 → 高级向导 → 7 路线」和快速模式现在可以分别查看「考证转职」与独立升级方案。选中的方案决定下方得分、考试、升级职业、库存、毕业面板与战报。两条路线从同一进度出发，只执行其中一条。
+
+考证转职会指定要取得的职业。升级跳点只要求参加一定次数的考试，随后使用指定职业升级。已经取得的升级职业无需重考。跳点消耗按档案配置的证书档位估算。详见 [P41 开发与验收](docs/开发与验收_P41.md)。
 
 ## v1.23.0 · P40 可选 AI 路线规划（本地版）
 

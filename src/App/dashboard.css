@@ -494,6 +494,18 @@ body.night button.hubChip.active{background:#1f483d;border-color:var(--leaf)}
 .night .homeWorkshopBtn{border-color:#3d6b5d;background:linear-gradient(135deg,#1d453b,#183530)}
 
 .wsModeSwitch{margin-bottom:12px}
+.wsRoutes{border-top:3px solid var(--brass)}
+.wsRoutes .segments{margin:10px 0 0;gap:5px}
+.wsRoutes button{min-width:0;line-height:1.5}
+.wsRoutes button b,.wsRoutes button span{display:block;overflow-wrap:anywhere}
+.wsRoutes button span{font-size:12px;font-weight:500;margin-top:3px}
+.wsRoutes button[aria-pressed=true],.night .wsRoutes button[aria-pressed=true]{color:#fff;background:var(--leaf)}
+.night .wsRoutes button[aria-pressed=true]{background:#12664f}
+.wsSkipHint>b{display:block;color:var(--leaf);line-height:1.6;margin-top:9px}
+.night .wsSkipHint>b{color:#b8f6da}
+.wsSkipHint p{font-size:14px;line-height:1.6;margin:8px 0}
+.wsSkipHint button{margin-top:6px}
+@media(max-width:355px){.wsRoutes button span{font-size:11px}}
 .wsCard{border-top:3px solid var(--leaf)}
 .wsHeroStrip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--muted-surface);border:1px solid var(--line);margin:10px 0 14px}
 .wsHeroInfo{min-width:0;flex:1}

@@ -921,7 +921,7 @@ function forecastSchedule(best,basis){
   '<div class="fcRange"><span>Lv.'+start+' → '+(start+count)+' · 换职 '+best.changes+' 次</span><span>游戏合格率要求</span></div>'+
   '<ol>'+rows+'</ol></div>'
 }
-async function examForecast(levels,tickets,weights,limits,changes,valid,onOpening){
+async function examForecast(levels,tickets,weights,limits,changes,valid,onOpening,onRoute){
  const k=atlasKit(draftKit());
  if(!k.stage)return onOpening?'':'<button class="text" onclick="editExamProgress()">设置篇章与名声，比较新职业收益 ›</button>';
  const context='Lv.'+lv()+' · '+txt(stages[k.stage])+' · 名声 '+k.fame;
@@ -941,6 +941,7 @@ async function examForecast(levels,tickets,weights,limits,changes,valid,onOpenin
  const diff=best.score-owned.score;
  if(diff<=0)return head+'<p>只用已取得职业即可达到同等或更高得分。</p>'+caution;
  const opening=best.rows[0];
+ if(onRoute)onRoute(best,owned);
  if(firstExam>0&&onOpening)onOpening({...opening,afterFirst:best.afterFirst});
  return head+forecastNext(opening,basis.level,onOpening)+forecastCompare(best,owned)+forecastSchedule(best,basis)+
   '<div class="fcFoot">'+caution+'<small>按考试通过后立即换职试算，未计入考试保底。'+

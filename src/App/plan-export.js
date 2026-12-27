@@ -69,7 +69,7 @@ async function buildTeamReport(profiles){
   lines.push('','【工作台已保存方案】下列为保存时的摘要，进度变化后应重新计算。');
   for(const sp of p.savedPlans){
    const z=sp.summary;
-   lines.push(clean(sp.name)+'　Lv.'+sp.startLevel+' → '+sp.endLevel+' · 种子 '+sp.seed+' · 考试 '+z.exams+' 次 · 换职 '+z.changes+' 次'+(z.limited?' · 近似':''),
+   lines.push(clean(sp.name)+(sp.mode==='plan'?' · '+wsRouteName(sp):'')+'　Lv.'+sp.startLevel+' → '+sp.endLevel+' · 种子 '+sp.seed+' · 考试 '+z.exams+' 次 · 换职 '+z.changes+' 次'+(z.limited?' · 近似':''),
     '  '+(z.jobSummary?clean(z.jobSummary)+'　':'')+gains(z.totalGains))
   }
  }

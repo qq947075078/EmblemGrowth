@@ -905,6 +905,175 @@ const run=async()=>{
    console.log('PASS manual comparison drops a newly excluded preview job and keeps planned exam skips');
    return
   }
+  if(process.argv.includes('--workshop-exams')){
+   // Reproduce the two independent Lv.21 routes without importing a player archive.
+   await page.evaluate(async()=>{
+    const unit=catalog.units.findIndex((_,i)=>unitName(i)==='米迦艾拉'),job=catalog.jobs.findIndex(j=>j.name==='恶棍');
+    const cfg={unit,job,animal:'',bond:0,bonus:0};
+    Object.assign(s,cfg,{unitKey:catalog.units[unit].portrait,rates:await rpc('setup',cfg),
+     demo:false,base:21,rows:[],floor:2,seed:1256413443,levels:10,tickets:10,swaps:0,swapMode:'none',
+     verified:true,origin:'unique',weights:[1,1,1,1,1,1,1,1,1],
+     limits:{stock:[15,15,10,0],tier:0,stats:[40,19,11,18,14,17,11,10,16],caps:Array(9).fill(99),minimums:zero()}});
+    s.kit={...draftKit(),stage:1,fame:7,route:2,jobs:[0,2,job]};
+    await save();
+    go(12)
+   });
+   const state=async()=>({
+    memory:await page.evaluate(()=>JSON.stringify(packArchive(archive))),
+    disk:db.prepare('SELECT data FROM saves WHERE id=1').get().data,
+    snapshots:db.prepare('SELECT COUNT(*) AS n FROM backups').get().n
+   });
+   const before=await state();
+   const runRoute=async()=>{
+    await page.click('#wsRunBtn');
+    await page.waitForFunction(()=>!!wsState.result&&!wsState.running)
+   };
+   const forecast='#wsOutput [data-ws-route="forecast"]',plan='#wsOutput [data-ws-route="plan"]';
+   const first='#wsOutput .fcStep:first-child',timeline='#wsOutput .tlNextBanner';
+   const noRetake=/考(?:试|取)?\s*恶棍/;
+   const verifyRoute=async kind=>{
+    const qualify=kind==='forecast';
+    assert.equal(await page.evaluate(()=>wsState.result.routeKind),kind);
+    assert.equal(await page.getAttribute('#wsOutput [data-ws-route][aria-pressed="true"]','data-ws-route'),kind);
+    assert.equal(await page.isVisible('#wsOutput .fcNext'),qualify);
+    assert.equal(await page.isVisible('#wsApplyBtn'),!qualify);
+    assert.deepEqual((await page.locator('#wsVizCard .vizKpi b').allTextContents()).slice(1,3),
+     qualify?['343','9 / 11']:['349','13 / 0']);
+    assert.equal(await page.locator('#wsOutput .tlStep').count(),14);
+    assert.doesNotMatch(await page.innerText('#wsOutput'),noRetake);
+    assert.match(await page.innerText(timeline),qualify?/剑客[\s\S]*15\/14\/10\/0/:/跳点[\s\S]*14\/15\/10\/0/);
+    assert.match(await page.innerText('#wsRow21 .lvGainPill'),qualify?/\+5 点/:/\+4 点/);
+    assert.match(await page.innerText('#wsRow21'),qualify?/剑客[\s\S]*57%[\s\S]*1974286789/:/跳点[\s\S]*保持\s*恶棍[\s\S]*1974286789/)
+   };
+   await page.click('#wsAdvBtn');
+   const step=n=>page.click('.wsStepChip:nth-child('+n+')');
+   await step(3);
+   await page.click('[data-ws-preset="phys"]');
+   await page.click('#wsForm .wsFold summary');
+   await page.fill('#wsW4','8');
+   await step(4);
+   await page.selectOption('#wsSwapMode','all');
+   await page.fill('#wsSwaps','15');
+   await step(5);
+   await page.fill('#wsEnd','35');
+   await page.fill('#wsTickets','20');
+   await step(7);
+   await runRoute();
+   assert.match(await page.innerText('#wsOutput .fcNext'),/考取\s*剑客[\s\S]*中级证[\s\S]*57%/);
+   assert.match(await page.innerText('#wsOutput .fcCompare'),/264\s*→\s*343/);
+   assert.equal(await page.locator('#wsOutput [data-exam-job]').count(),9);
+   assert.equal(await page.locator('#wsOutput .fcStep').count(),14);
+   await verifyRoute('forecast');
+   const qualification=await page.evaluate(()=>buildWorkshopTextSummary(wsState.result));
+   assert.match(qualification,/加权得分 343[\s\S]*考试 9 次[\s\S]*Lv\.21[^→\n]*剑客/);
+   async function share(kind,score){
+    await page.click('#wsShareCardBtn');
+    await page.waitForSelector('#shareCardPreview');
+    assert.match(await page.inputValue('#shareTextOut'),new RegExp('加权得分 '+score));
+    const data=await page.getAttribute('#shareCardPreview','src');
+    assert.match(data,/^data:image\/png;base64,/);
+    fs.writeFileSync(path.join(out,'p41-card-'+kind+'.png'),Buffer.from(data.split(',')[1],'base64'));
+    await page.evaluate(()=>closeP9Modal())
+   }
+   await check('p41-workshop-forecast');
+   await share('forecast',343);
+   await page.evaluate(()=>el('wsTimeline').scrollIntoView());
+   await check('p41-timeline-forecast');
+   await page.click('#wsOutput [data-fc-mode="levels"]');
+   assert.match(await page.innerText(first),/剑客[\s\S]*魅力\s*\+1/);
+   assert.equal(await page.locator('#wsOutput .fcStep:visible').count(),14);
+   assert.deepEqual(await state(),before);
+   console.log('PASS advanced step 7 shows the sword qualification and matching gains apart from the independent plan');
+
+   await page.click(plan);
+   await verifyRoute('plan');
+   assert.match(await page.innerText('#wsOutput .tlGroup:first-of-type'),/初级证[\s\S]*余14/);
+   const details=await page.innerText('#wsRow22');
+   assert.match(details,/跳点\s*3\s*次/);
+   assert.match(details,/98%[\s\S]*93%[\s\S]*84%/);
+   const summary=await page.evaluate(()=>buildWorkshopTextSummary(wsState.result));
+   assert.doesNotMatch(summary,noRetake);
+   assert.match(summary,/加权得分 349[\s\S]*考试 13 次/);
+   assert.match(summary,/Lv\.21[^→\n]*跳点[^→\n]*1\s*次[\s\S]*Lv\.22[^→\n]*跳点[^→\n]*3\s*次/);
+   await check('p41-independent');
+   await share('plan',349);
+   await page.evaluate(()=>el('wsTimeline').scrollIntoView());
+   await check('p41-workshop-skips');
+   await page.click(forecast);
+   await verifyRoute('forecast');
+   assert.deepEqual(await state(),before);
+   console.log('PASS one and multiple skips keep the owned job, thresholds and summary intact without mutating the save');
+
+   const storePlan=async(name,n)=>{
+    await page.click('#wsSavePlanBtn');
+    await page.fill('#spNameInput',name);
+    await page.click('#spConfirmSave');
+    await page.waitForFunction(n=>!savingAction&&savedPlansOf().length===n,n)
+   };
+   await storePlan('剑客考证',1);
+   await page.click(plan);
+   await storePlan('恶棍跳点',2);
+   await page.reload();
+   await page.waitForSelector('#nextButton');
+   await page.evaluate(()=>go(12));
+   assert.deepEqual(await page.evaluate(()=>savedPlansOf().map(p=>[p.routeKind,p.summary.score,p.summary.exams])),
+    [['forecast',343,9],['plan',349,13]]);
+   const saved=await state();
+   for(const [index,kind] of [[1,'plan'],[0,'forecast']]){
+    await page.locator('[data-sp-load]').nth(index).click();
+    await page.waitForFunction(()=>!!wsState.result&&!wsState.running);
+    await verifyRoute(kind)
+   }
+   assert.deepEqual(await state(),saved);
+   assert.deepEqual(await page.evaluate(()=>[lv(),s.seed,s.limits.stock,s.kit.jobs,s.done.length]),[21,1256413443,[15,15,10,0],[0,2,10],0]);
+   console.log('PASS saving and reloading each direction restores its own route, score, exam total and action buttons');
+
+   // Legacy weighted records always stored the independent route’s score.
+   await page.evaluate(()=>{
+    const legacy=archiveCopy(archive);
+    delete legacy.files[0].savedPlans[1].routeKind;
+    validateArchive(legacy);
+    delete s.savedPlans[1].routeKind;
+    render()
+   });
+   await page.locator('[data-sp-load]').nth(1).click();
+   await page.waitForFunction(()=>!!wsState.result&&!wsState.running);
+   await verifyRoute('plan');
+   await assert.rejects(page.evaluate(()=>{
+    const bad=archiveCopy(archive);
+    bad.files[0].savedPlans[0].routeKind='invalid';
+    validateArchive(bad)
+   }),/路线类别/);
+   console.log('PASS legacy weighted plans restore as independent plans and invalid route kinds are rejected');
+
+   // With both jobs owned, a skip may precede a job change without granting any qualification.
+   await page.evaluate(()=>{
+    s.kit.jobs.push(catalog.jobs.findIndex(j=>j.name==='剑客'));
+    s.kit.stage=0;s.kit.fame=0;s.limits.tier=1;
+    invalidateWorkshop();render()
+   });
+   const changed=await state();
+   await runRoute();
+   assert.equal(await page.isVisible(forecast),false);
+   assert.equal(await page.isVisible(timeline),true);
+   assert.match(await page.innerText('#wsOutput .tlGroup:first-of-type'),/中级证[\s\S]*余14/);
+   assert.match(await page.innerText('#wsRow21'),/跳点[\s\S]*转职至\s*剑客/);
+   assert.doesNotMatch(await page.innerText('#wsOutput'),/考(?:试|取)?\s*(恶棍|剑客)/);
+   assert.deepEqual(await state(),changed);
+   assert.deepEqual(errors,[]);
+   console.log('PASS no qualification forecast falls back to the timeline using the configured skip certificate tier');
+   await page.click('#wsAdvBtn');
+   await step(5);
+   await page.fill('#wsTickets','0');
+   assert.equal(await page.locator('#wsOutput .tlStep').count(),0);
+   await step(7);
+   await runRoute();
+   assert.equal(await page.evaluate(()=>wsState.result.exams),0);
+   assert.equal(await page.locator('#wsOutput .tlTag.exam').count(),0);
+   assert.deepEqual(await state(),changed);
+   console.log('PASS revising budgets directly on the wizard invalidates old results without changing the archive');
+   return
+  }
   if(process.argv.includes('--smart')){
    const result=await page.evaluate(async()=>{
     s.seed=1;s.verified=true;s.goal=null;s.tickets=3;s.levels=6;s.swaps=3;

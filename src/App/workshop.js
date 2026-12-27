@@ -26,6 +26,9 @@ const wsWizardSteps=[
  '选角','种子','目标','篇章','预算','节点','路线','纠偏'
 ];
 
+function wsRouteContext(){
+ return JSON.stringify([current(s),liveFloor(),atlasKit(draftKit()),effectiveLimits(s),s.spare,s.goal])
+}
 function wsInit(){
  const maxLv=Math.max(1,99-lv());
  const k=draftKit();
@@ -61,6 +64,7 @@ function wsInit(){
    running:false
   };
  }
+ if(wsState.result&&wsState.context!==wsRouteContext())invalidateWorkshop();
  const limitEnd=Math.min(99,Math.max(lv()+1,wsState.endLevel));
  wsState.endLevel=lv()<99?limitEnd:99;
  wsState.points=(wsState.points||[]).filter(m=>m.level>lv()&&m.level<wsState.endLevel);
@@ -69,7 +73,9 @@ function wsInit(){
 
 function invalidateWorkshop(){
  if(!wsState)return;
+ if(wsState.running)cancelWorkshop();
  wsState.result=null;
+ wsState.routes=null;
  if(el('wsOutput'))el('wsOutput').innerHTML='';
  if(el('wsStatus'))el('wsStatus').textContent='';
 }
@@ -81,6 +87,8 @@ function setWsMode(adv){
 }
 
 function setWsStep(idx){
+ if(wsState?.running)return toast('请等待计算完成或取消本次计算');
+ try{wsReadForm()}catch(e){return toast(e.message)}
  const w=wsInit();
  w.step=Math.max(0,Math.min(wsWizardSteps.length-1,idx));
  render();
@@ -285,17 +293,16 @@ function buildTimelineRuns(rows,startLevel,initialCfg,phasesMap,initialStock,unl
   const mountChanged=prev.animal!==c.animal||(c.animal&&prev.bond!==c.bond);
   const extraCount=row.extraExams||0;
   const qualCount=row.threshold!=null?1:0;
-  const examCount=row.examCount??(qualCount+extraCount);
+  const examCount=qualCount+extraCount;
   const tier=catalog.jobs[c.job].certificate;
-  let spentTier=null;
-  if(extraCount>0&&!unlimited){
-   const et=row.extraTier??0;
-   if(et>=0&&et<=4){stock[et]=Math.max(0,stock[et]-extraCount);spentTier=et;}
+  const spent=[];
+  function consume(t,n){
+   if(!n||unlimited||!initialStock||t==null||t<0||t>=stock.length)return;
+   stock[t]=Math.max(0,stock[t]-n);
+   if(!spent.includes(t))spent.push(t)
   }
-  if(qualCount>0&&!unlimited&&tier>=0&&tier<=4){
-   stock[tier]=Math.max(0,stock[tier]-qualCount);
-   spentTier=tier;
-  }
+  consume(row.extraTier,extraCount);
+  consume(tier,qualCount);
   const shouldBreak=!curRun||phase||jobChanged||mountChanged||examCount>0;
   if(shouldBreak){
    curRun={
@@ -310,7 +317,7 @@ function buildTimelineRuns(rows,startLevel,initialCfg,phasesMap,initialStock,unl
     threshold:row.threshold??null,
     examSeed:row.examSeed??null,
     phase,
-    spentTier,
+    spent,
     stockAfter:stock.slice(),
     gainsSum:zero(),
     items:[]
@@ -321,12 +328,34 @@ function buildTimelineRuns(rows,startLevel,initialCfg,phasesMap,initialStock,unl
   }
   const gains=row.step?.gains||row.gains||zero();
   for(let k=0;k<9;k++)curRun.gainsSum[k]+=gains[k];
-  curRun.items.push({index:i,level,config:c,gains,seed:row.step?.seed??row.seed??0,threshold:row.threshold??null,examSeed:row.examSeed??null,jobChanged,mountChanged,examCount,extraCount,extraTier:row.extraTier??null,phase});
+  curRun.items.push({index:i,level,config:c,gains,seed:row.step?.seed??row.seed,threshold:row.threshold??null,
+   examSeed:row.examSeed??null,jobChanged,mountChanged,examCount,extraCount,extraTier:row.extraTier??null,skips:row.skips||[],phase});
   prev=c;
  });
  return runs;
 }
 
+// An unnamed exam moves the seed. Only a qualification threshold identifies
+// the job being taken, even when both operations precede the same level.
+function workshopActions(row,jobChanged,mountChanged,showLevelJob=true){
+ const actions=[],cfg=row.config,skips=row.extraCount??row.extraExams??0;
+ if(skips)actions.push('考试跳点 '+skips+' 次');
+ if(row.threshold!=null)actions.push('考取 '+catalog.jobs[cfg.job].name+'（合格率 ≥ '+row.threshold+'%）');
+ else if(jobChanged||mountChanged||showLevelJob||skips)actions.push((jobChanged?'转职至 ':mountChanged?'换坐骑至 ':'保持 ')+description(cfg));
+ return actions.join(' → ')
+}
+function workshopMilestones(r){
+ let prev=current(s);
+ const nodes=[];
+ r.rows.forEach((row,i)=>{
+  const c=row.config;
+  const jobChanged=prev.job!==c.job,mountChanged=prev.animal!==c.animal||(c.animal&&prev.bond!==c.bond);
+  const label=workshopActions(row,jobChanged,mountChanged,false);
+  if(label)nodes.push('Lv.'+(r.startLevel+i)+' '+label);
+  prev=c
+ });
+ return nodes
+}
 function renderGroupedTimelineHtml(rows,opts){
  // opts: {startLevel, currentCfg, phasesMap, initialStock, unlimited, startPanel, caps, allowFailPreview, idPrefix, collapsedDefault}
  const hasPanel=!!opts.startPanel;
@@ -335,7 +364,7 @@ function renderGroupedTimelineHtml(rows,opts){
  const idPre=opts.idPrefix||'tlRow';
  const firstNext=runs[0];
  const nextHero=firstNext?'<div class="tlNextBanner"><div class="line"><span class="eyebrow">▶ 当前位置 · Lv.'+opts.startLevel+'</span><span class="badge">'+(firstNext.examCount?'先考试再升级':'直接升级')+'</span></div>'+
-  '<b>'+(firstNext.examCount?'先考 '+txt(catalog.jobs[firstNext.config.job].name)+(firstNext.threshold!=null?'（合格率 ≥ '+firstNext.threshold+'%）':''):firstNext.jobChanged?'转职至 '+txt(description(firstNext.config)):firstNext.mountChanged?'更换坐骑为 '+txt(description(firstNext.config)):'保持 '+txt(description(firstNext.config)))+' → 升至 Lv.'+firstNext.endLevel+'</b>'+
+  '<b>'+txt(workshopActions(firstNext,firstNext.jobChanged,firstNext.mountChanged))+' → 升至 Lv.'+(opts.startLevel+1)+'</b>'+
   '<small>本段持续 '+(firstNext.endLevel-firstNext.startLevel)+' 级 · 预计涨点 +'+total(firstNext.gainsSum)+(!opts.unlimited&&opts.initialStock?' · 剩余库存 '+firstNext.stockAfter.slice(0,4).join('/')+' (象'+firstNext.stockAfter[4]+')':'')+'</small></div>':'';
 
  const htmlRuns=runs.map((run,rIdx)=>{
@@ -345,10 +374,11 @@ function renderGroupedTimelineHtml(rows,opts){
    (run.phase.blocked?.length?'<small>条件不符，未加入：'+run.phase.blocked.map(id=>txt(catalog.jobs.find(j=>j.code===id).name)).join('、')+'</small>':'')+'</div>':'';
   const tags=[
    rIdx===0?'<span class="tlTag cur">当前段</span>':'',
-   run.examCount?'<span class="tlTag exam">考 '+run.examCount+' 次'+(run.threshold!=null?' · ≥'+run.threshold+'%':'')+'</span>':'',
+   run.extraCount?'<span class="tlTag exam">跳点 '+run.extraCount+' 次</span>':'',
+   run.threshold!=null?'<span class="tlTag exam">考证 · ≥'+run.threshold+'%</span>':'',
    run.jobChanged?'<span class="tlTag swap">转职</span>':'',
    run.mountChanged&&!run.jobChanged?'<span class="tlTag mount">换坐骑</span>':'',
-   run.spentTier!=null?'<span class="tlTag stock">耗'+tlTiers[run.spentTier]+'证 · 余'+run.stockAfter[run.spentTier]+'</span>':''
+   ...run.spent.map(t=>'<span class="tlTag stock">'+tierLabels[t]+' · 余'+run.stockAfter[t]+'</span>')
   ].filter(Boolean).join('');
   const topStats=run.gainsSum.map((v,k)=>({n:names[k],v})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,4).map(x=>x.n+'+'+x.v).join(' ');
   const detailRows=run.items.map(it=>{
@@ -357,14 +387,16 @@ function renderGroupedTimelineHtml(rows,opts){
     if(hasPanel&&opts.caps)running[k]=Math.min(opts.caps[k],running[k]);
    }
    const failBtn=opts.allowFailPreview&&it.threshold!=null?'<button class="secondary cta" data-fail="'+it.index+'" onclick="previewFailure('+it.index+')">若未通过，查看备选路线</button>':'';
-   const extraNote=it.extraCount?'<div class="note">本级前主动刷种子考试 '+it.extraCount+' 次（'+(it.extraTier!=null?tlTiers[it.extraTier]+'证':'证书')+'）</div>':'';
+   const extraNote=it.extraCount?'<div class="note">考试跳点 '+it.extraCount+' 次'+
+    (it.extraTier!=null&&!opts.unlimited&&opts.initialStock?' · '+tierLabels[it.extraTier]+' ×'+it.extraCount:'')+
+    it.skips.map((e,i)=>'<small>第 '+(i+1)+' 次 · 通过门槛 '+e.pass+'% · 考前种子 '+e.seed+'</small>').join('')+'</div>':'';
    return '<div class="freeStep tlStep" id="'+idPre+it.level+'">'+
     extraNote+
-    (it.threshold!=null?'<div class="note">先考 '+txt(catalog.jobs[it.config.job].name)+' · '+txt(catalog.jobs[it.config.job].tier)+'<br>合格率至少 '+it.threshold+'% · 考前种子 '+it.examSeed+failBtn+'</div>':it.examCount&&!it.extraCount?'<div class="note">本级前安排资格考试 '+it.examCount+' 次</div>':'')+
+    (it.threshold!=null?'<div class="note">考取 '+txt(catalog.jobs[it.config.job].name)+' · '+txt(catalog.jobs[it.config.job].tier)+'<br>合格率至少 '+it.threshold+'% · 考前种子 '+it.examSeed+failBtn+'</div>':'')+
     '<div class="line"><b>Lv.'+it.level+' → '+(it.level+1)+'</b><span class="lvGainPill">+'+total(it.gains)+' 点 · '+it.gains.filter(v=>v>0).length+' 项</span></div>'+
     '<p>'+(it.jobChanged?'转职至 ':it.mountChanged?'换坐骑至 ':'保持 ')+txt(description(it.config))+'</p>'+
     statMatrixHtml(it.gains,running.slice(),hasPanel?opts.caps:null,!hasPanel)+
-    '<small>升级种子 '+it.seed+'</small></div>';
+    (it.seed!=null?'<small>升级种子 '+it.seed+'</small>':'')+'</div>';
   }).join('');
   const openByDefault=!opts.collapsedDefault||span===1||run.examCount>0||rIdx===0;
   return phaseHtml+'<details class="tlGroup'+(rIdx===0?' tlGroupCur':'')+'"'+(openByDefault?' open':'')+'>'+
@@ -403,6 +435,7 @@ function buildPlanRecord(name,w,res){
   id:uid('sp'),
   name:String(name||'未命名方案').trim().slice(0,40),
   mode:res.mode,
+  routeKind:res.routeKind,
   createdAt:nowText(),
   startLevel:res.startLevel,
   endLevel:res.endLevel,
@@ -410,7 +443,7 @@ function buildPlanRecord(name,w,res){
   weights:w.weights.slice(),
   targets:res.mode==='training'?w.targets.slice():null,
   hard:res.mode==='training'?w.hard.slice():null,
-  unlimited:!!w.unlimited,
+  unlimited:!!res.unlimited,
   tickets:w.tickets,
   swapMode:w.swapMode,
   swaps:w.swaps,
@@ -436,7 +469,7 @@ function openSavePlanModal(){
  if(!w.result)return toast('请先生成一条培养路线');
  const count=savedPlansOf().length;
  if(count>=12)return toast('每个角色最多保存 12 套培养方案，请先删除不需要的方案');
- const modeTitle={timeline:'分阶段',plan:'智能规划',training:'目标培养',free:'无限制'}[w.result.mode]||'培养';
+ const modeTitle=wsRouteName(w.result);
  const defName=(modeTitle+' Lv.'+w.result.endLevel+' · '+(w.result.exams?w.result.exams+'考':'零考')).slice(0,24);
  openP9Modal('保存培养方案',
   '<p class="hint">仅保存试算参数与毕业属性摘要，不会修改角色实际等级、种子、资格、共享库存或历史记录。</p>'+
@@ -527,7 +560,8 @@ function loadSavedPlan(planId){
  w.result=null;
  toast('已载入方案「'+sp.name+'」的参数（试算不改档案）');
  render();
- runWorkshop();
+ // A plan saved before routeKind was introduced always summarized the independent plan.
+ runWorkshop(sp.mode==='plan'?(sp.routeKind||'plan'):null);
 }
 
 function restoreOriginalPlan(){
@@ -568,7 +602,7 @@ function renderSavedPlansSection(){
  const items=plans.map(sp=>{
   const cmp=w.compareIds.includes(sp.id);
   const act=w.activePlanId===sp.id;
-  const modeLbl={timeline:'分阶段',plan:'智能规划',training:'目标培养',free:'无限制'}[sp.mode]||sp.mode;
+  const modeLbl=wsRouteName(sp);
   return '<div class="spCard'+(act?' spActive':'')+'" data-sp="'+txt(sp.id)+'">'+
    '<div class="line"><div class="grow"><b>'+txt(sp.name)+'</b><small>'+modeLbl+' · Lv.'+sp.startLevel+'→'+sp.endLevel+' · '+txt(sp.summary.jobSummary||'')+'</small></div>'+
    '<label class="spCmpCheck"><input type="checkbox" data-sp-cmp="'+txt(sp.id)+'" '+(cmp?'checked':'')+' onchange="togglePlanCompare(\''+txt(sp.id)+'\')">对比</label></div>'+
@@ -625,7 +659,30 @@ function renderSavedPlansSection(){
 
 // ---------- P25-01 & P25-02: Unified Planning Workbench UI & Execution ----------
 
-async function runWorkshop(){
+function wsRouteName(r){
+ if(r.mode==='plan')return r.routeKind==='forecast'?'考证转职':(r.summary?.exams??r.exams)?'升级跳点':'直接升级';
+ return {timeline:'分阶段',training:'目标培养',free:'无限制'}[r.mode]||'培养'
+}
+function wsSelectRoute(kind){
+ const w=wsInit();
+ if(!w.result||w.running||!w.routes?.[kind]||kind===w.result.routeKind)return;
+ w.result=w.routes[kind];
+ w.activePlanId=null;
+ paintWorkshopOutput();
+ el('wsOutput').scrollIntoView({block:'start'})
+}
+function wsRoutePicker(w){
+ if(!w.routes)return '';
+ const buttons=['forecast','plan'].map(kind=>{
+  const route=w.routes[kind];
+  return '<button type="button" data-ws-route="'+kind+'" aria-pressed="'+(route===w.result)+'" onclick="wsSelectRoute(this.dataset.wsRoute)">'+
+   '<b>'+wsRouteName(route)+'</b><span>'+route.score+' 分 · '+route.exams+' 考 · '+route.changes+' 换</span></button>'
+ });
+ return '<section class="card wsRoutes"><div class="line"><h2>选择培养路线</h2><span class="badge">Lv.'+w.result.startLevel+' → '+w.result.endLevel+'</span></div>'+
+  '<p class="hint">两条路线从同一等级和种子出发，请选一条执行。</p>'+
+  '<div class="segments" role="group" aria-label="选择培养路线">'+buttons.join('')+'</div></section>'
+}
+async function runWorkshop(prefer=null){
  const owner=s, id=++activeId;
  const w=wsInit();
  const status=el('wsStatus'), out=el('wsOutput');
@@ -633,6 +690,7 @@ async function runWorkshop(){
  let tick=null;
  try{
   wsReadForm();
+  w.result=null;w.routes=null;
   w.running=true;
   if(el('wsRunBtn'))el('wsRunBtn').disabled=true;
   const t0=performance.now();
@@ -680,8 +738,8 @@ async function runWorkshop(){
     const bond=draftKit().mounts.find(m=>m.id===pick.animal)?.bond||0;
     return {
      config:{...cfg,job:pick.job,animal:pick.animal,bond},
-     examCount:pick.wait,threshold:null,examSeed:null,
-     step:{gains:best.gains[i],seed:s.seed}
+     extraExams:pick.wait,extraTier:lim.tier??0,
+     step:{gains:best.gains[i]}
     };
    });
    const totalGains=best.end.map((v,i)=>v-lim.stats[i]);
@@ -691,7 +749,7 @@ async function runWorkshop(){
     mode:'training',startLevel:lv(),endLevel:w.endLevel,seed:s.seed,
     score,baselineScore:baseScore,exams:best.exams,changes:best.changes,
     limited:!!rep.limited,totalGains,startPanel:lim.stats.slice(),endPanel:best.end.slice(),caps:lim.caps.slice(),
-    targets:w.targets.slice(),hard:w.hard.slice(),rows,initialStock:null,unlimited:false,
+    targets:w.targets.slice(),hard:w.hard.slice(),rows,initialStock:lim.stock?[...lim.stock,effectiveElephant(s)]:null,unlimited:false,
     rawTraining:{p:{basis,targets:w.targets,hard:w.hard,parts,endLevel:w.endLevel,swaps:w.swaps},r:rep}
    };
   }else if(w.goalKind==='unlimited'){
@@ -719,7 +777,7 @@ async function runWorkshop(){
     mode:'free',startLevel:lv(),endLevel:w.endLevel,seed:s.seed,
     score,baselineScore:null,exams,changes,limited:false,
     totalGains:gains,startPanel,endPanel,caps:lim?.caps||null,
-    rows:rows.map(r=>({config:r.config,examCount:r.wait,threshold:null,examSeed:null,step:r.step})),
+    rows:rows.map(r=>({config:r.config,extraExams:r.wait,step:r.step})),
     initialStock:null,unlimited:true
    };
   }else{
@@ -729,16 +787,16 @@ async function runWorkshop(){
    if(id!==activeId||owner!==s||tab!==12)return;
    const pool=rep.pool||null;
    const rows=[];
-   let pendingExams=0,firstPass=null,firstExamSeed=null;
+   // A skip consumes a roll, never a named qualification. The next config is for leveling.
+   let skips=[];
    for(const st of rep.route.steps){
     if(st.exam){
-     if(!pendingExams){firstPass=st.pass;firstExamSeed=st.seed}
-     pendingExams++;
+     skips.push({pass:st.pass,seed:st.seed});
      continue;
     }
     const cfg=pool?(pool[st.choiceIndex||0]||current(s)):(st.alternate&&s.spare?effectiveMount(s.spare,s.unit,s.kit):current(s));
-    rows.push({config:cfg,examCount:pendingExams,threshold:pendingExams===1?firstPass:null,examSeed:firstExamSeed,step:st});
-    pendingExams=0;firstPass=null;firstExamSeed=null;
+    rows.push({config:cfg,extraExams:skips.length,extraTier:lim?.tier??0,skips,step:st});
+    skips=[];
    }
    let changes=0,prevC=current(s);
    for(const r of rows){
@@ -749,7 +807,7 @@ async function runWorkshop(){
    const endPanel=rep.route.total.map((g,i)=>g+(startPanel?.[i]||0));
    const initialStock=lim?.stock?[...lim.stock,effectiveElephant(s)]:null;
    res={
-    mode:'plan',startLevel:lv(),endLevel:w.endLevel,seed:s.seed,
+    mode:'plan',routeKind:'plan',startLevel:lv(),endLevel:w.endLevel,seed:s.seed,
     score:rep.route.score,baselineScore:rep.baseline.score,
     exams:rep.route.steps.filter(x=>x.exam).length,changes,limited:!!rep.limited,
     totalGains:rep.route.total,startPanel,endPanel,caps:lim?.caps||null,
@@ -759,10 +817,28 @@ async function runWorkshop(){
   }
   if(res.mode==='plan'){
    const valid=()=>id===activeId&&owner===s&&tab===12;
-   try{res.forecast=await examForecast(levels,w.tickets,w.weights,lim,w.swaps,valid)}
-   catch(e){res.forecast='<small>考证试算未完成 · '+txt(e.message)+'</small>'}
+   let forecast=null,html;
+   try{
+    html=await examForecast(levels,w.tickets,w.weights,lim,w.swaps,valid,null,(best,owned)=>{
+     forecast={
+      mode:'plan',routeKind:'forecast',startLevel:res.startLevel,endLevel:res.endLevel,seed:res.seed,
+      score:best.score,baselineScore:owned.score,exams:best.exams,changes:best.changes,limited:!!best.limited,
+      totalGains:best.gains,rows:best.rows,startPanel:res.startPanel,caps:res.caps,
+      endPanel:best.gains.map((g,i)=>g+(res.startPanel?.[i]||0)),initialStock:res.initialStock,unlimited:false
+     }
+    })
+   }catch(e){forecast=null;html='<small>考证试算未完成 · '+txt(e.message)+'</small>'}
    if(!valid())return;
+   if(forecast){
+    forecast.forecast=html;
+    w.routes={plan:res,forecast};
+    if(prefer!=='plan')res=forecast
+   }else{
+    res.forecast=html;
+    if(prefer==='forecast')toast('当前条件下没有考证转职路线，已显示独立升级方案')
+   }
   }
+  w.context=wsRouteContext();
   w.result=res;
   status.textContent='已完成路线计算（只读试算，未消耗证书）。';
   paintWorkshopOutput();
@@ -787,6 +863,7 @@ async function applyWorkshopPlan(){
  const w=wsInit();
  const res=w.result;
  if(!res||savingAction)return;
+ if(res.routeKind==='forecast')return toast('请按当前路线逐次核对，首页执行独立升级方案');
  if(res.mode==='plan'&&res.rawPlan){
   const rp=res.rawPlan;
   const blocked=planRestriction({steps:rp.route.steps,pool:rp.pool});
@@ -825,14 +902,14 @@ function paintWorkshopOutput(){
   color:'#c0872c',fill:'rgba(192,135,44,0.18)',dash:'3 2'
  }:null;
  const vizHtml=renderGraduationViz({
-  title:'预计毕业属性与资源收益',
+  title:r.mode==='plan'?wsRouteName(r)+' · 毕业属性':'预计毕业属性与资源收益',
   startLevel:r.startLevel,endLevel:r.endLevel,
   startPanel:r.startPanel,totalGains:r.totalGains,endPanel:r.endPanel,caps:r.caps,
   targets:r.targets||null,hard:r.hard||null,
   score:r.score,baselineScore:r.baselineScore,exams:r.exams,changes:r.changes,
   limited:r.limited,compareSeries
  });
- const tlHtml='<section class="card"><div class="line"><h2>培养路线时间轴</h2><span class="badge">'+(r.limited?'近似搜索':'推荐路线')+'</span></div>'+
+ const tlHtml='<section class="card" id="wsTimeline"><div class="line"><h2>'+(r.mode==='plan'?wsRouteName(r)+'时间轴':'培养路线时间轴')+'</h2><span class="badge">'+(r.limited?'近似搜索':'逐级明细')+'</span></div>'+
   statModeToggleHtml()+
   renderGroupedTimelineHtml(r.rows,{
    startLevel:r.startLevel,currentCfg:current(s),phasesMap,initialStock:r.initialStock,unlimited:r.unlimited,
@@ -840,7 +917,8 @@ function paintWorkshopOutput(){
   })+'</section>';
  const actionBar='<section class="card wsActionCard"><div class="line"><h3>方案操作与实战纠偏</h3></div>'+
   '<div class="grid two"><button type="button" class="primary" id="wsSavePlanBtn" onclick="openSavePlanModal()">★ 保存方案</button>'+
-  (r.mode!=='free'?'<button type="button" class="secondary" id="wsApplyBtn" onclick="applyWorkshopPlan()">'+(r.mode==='timeline'?'保存为分阶段基准':'同步到首页执行')+'</button>':'<button type="button" class="secondary" onclick="go(10)">前往完整无限制页 ›</button>')+'</div>'+
+  (r.routeKind==='forecast'?'<button type="button" class="secondary" onclick="document.getElementById(\'wsTimeline\').scrollIntoView()">查看分段明细</button>':
+   r.mode!=='free'?'<button type="button" class="secondary" id="wsApplyBtn" onclick="applyWorkshopPlan()">'+(r.mode==='timeline'?'保存为分阶段基准':'同步到首页执行')+'</button>':'<button type="button" class="secondary" onclick="go(10)">前往完整无限制页 ›</button>')+'</div>'+
   '<div class="grid two" style="margin-top:8px"><button type="button" class="secondary" id="wsShareCardBtn" onclick="openShareCardModal()">🖼 生成战报卡片</button><button type="button" class="secondary" id="wsCopySummaryBtn" onclick="copyWorkshopSummary()">📋 复制路线摘要</button></div>'+
   '<div class="wsQuickLinks">'+
    '<button type="button" class="text" onclick="go(7);rigMode(true)">资格考试核对 ›</button>'+
@@ -848,7 +926,12 @@ function paintWorkshopOutput(){
    '<button type="button" class="text" onclick="openProgressSync()">漏记找回进度 ›</button>'+
   '</div></section>';
  const riskHtml=r.mode==='timeline'&&r.rows.some(x=>x.threshold!=null)&&typeof timelineRiskBox==='function'?timelineRiskBox(r.rawTimeline.report,r.rawTimeline.basis):'';
- out.innerHTML=(r.forecast?'<section class="card examForecast">'+r.forecast+'</section>':'')+vizHtml+actionBar+(riskHtml?'<section class="card">'+riskHtml+'</section>':'')+tlHtml;
+ const skipHint=r.routeKind==='plan'&&r.exams?'<section class="card wsSkipHint"><h2>升级跳点</h2>'+
+  '<b>Lv.'+r.startLevel+' · '+txt(workshopActions(r.rows[0],current(s).job!==r.rows[0].config.job,current(s).animal!==r.rows[0].config.animal))+' → Lv.'+(r.startLevel+1)+'</b>'+
+  '<p>跳点时自选可报考的职业，通过或失败都算一次。按下方职业升级，无需重考已取得的职业。请先核实可参加的考试次数。</p>'+
+  (r.initialStock?'<small>跳点预算按'+tierLabels[r.rawPlan.limits.tier??0]+'计算，每次消耗 1 张。</small>':'<small>未登记库存，跳点仅按考试次数试算。</small>')+
+  '<button type="button" class="text" onclick="document.getElementById(\'wsTimeline\').scrollIntoView()">查看逐级操作 ›</button></section>':'';
+ out.innerHTML=wsRoutePicker(w)+(r.forecast?'<section class="card examForecast">'+r.forecast+'</section>':'')+skipHint+vizHtml+actionBar+(riskHtml?'<section class="card">'+riskHtml+'</section>':'')+tlHtml;
 }
 
 function wsPointsEditorHtml(w){
@@ -885,7 +968,7 @@ function workshopPage(){
  let formHtml='';
  if(!w.advanced){
   // Quick mode: streamlined 3-part card, advanced details collapsed by default
-  formHtml='<section class="card wsCard" id="wsForm">'+
+  formHtml='<section class="card wsCard" id="wsForm" oninput="invalidateWorkshop()">'+
    '<div class="line"><h2>培养工作台 · 快速规划</h2>'+seedBadge()+'</div>'+
    '<div class="wsHeroStrip"><div class="wsHeroInfo"><b>'+txt(who(s))+' · Lv.'+lv()+'</b><small>'+txt(description(current(s)))+' · '+txt(stages[k.stage])+' · 名声 '+k.fame+'</small><small>'+stockText+'</small></div>'+
    '<button type="button" class="secondary" onclick="quickProfiles()">换角</button></div>'+
@@ -931,16 +1014,16 @@ function workshopPage(){
   }else if(w.step===5){
    stepBody='<h3>6. 设置未来培养节点（最多 12 个）</h3><p class="hint">预测未来到达某等级后的篇章切换、名声提升、证书补给及新可报考职业。</p>'+wsPointsEditorHtml(w);
   }else if(w.step===6){
-   stepBody='<h3>7. 生成推荐培养路线</h3><p class="hint">将按 Lv.'+lv()+' → '+w.endLevel+' · '+(wsGoalKinds.find(g=>g.id===w.goalKind)?.name||'')+' 计算最优路线并绘制毕业雷达图。</p>'+
+   stepBody='<h3>7. 生成推荐培养路线</h3><p class="hint">将按 Lv.'+lv()+' → '+w.endLevel+' · '+(wsGoalKinds.find(g=>g.id===w.goalKind)?.name||'')+' 计算路线并绘制毕业雷达图。</p>'+
     '<button type="button" class="primary cta" id="wsRunBtn" onclick="runWorkshop()">立即生成推荐路线</button><div id="wsStatus" class="hint" role="status"></div>';
   }else{
    stepBody='<h3>8. 执行与动态纠偏</h3><p class="hint">实战中可随时核对实机考试、补正面板、修正漏记升级或预演考试失败备选路线。</p>'+
-    '<div class="grid two"><button type="button" class="primary" onclick="go(4)">前往首页实战</button><button type="button" class="secondary" onclick="go(7);rigMode(true)">资格考试核对</button></div>'+
+    '<div class="grid two">'+(w.goalKind==='weighted'?'<button type="button" class="primary" onclick="wsInit().result?el(\'wsOutput\').scrollIntoView():setWsStep(6)">查看所选路线</button>':'<button type="button" class="primary" onclick="go(4)">前往首页实战</button>')+'<button type="button" class="secondary" onclick="go(7);rigMode(true)">资格考试核对</button></div>'+
     '<div class="grid two" style="margin-top:8px"><button type="button" class="secondary" onclick="openFix()">实机升级不符</button><button type="button" class="secondary" onclick="openProgressSync()">漏记进度找回</button></div>';
   }
-  const navBtns='<div class="grid two wsStepNav">'+(w.step>0?'<button type="button" class="secondary" onclick="try{wsReadForm()}catch{};setWsStep('+(w.step-1)+')">← 上一步</button>':'<span></span>')+
-   (w.step<wsWizardSteps.length-1?'<button type="button" class="primary" onclick="try{wsReadForm()}catch{};setWsStep('+(w.step+1)+')">下一步 →</button>':'<button type="button" class="primary" onclick="runWorkshop()">重新计算路线</button>')+'</div>';
-  formHtml='<section class="card wsCard" id="wsForm">'+stepper+'<div class="wsStepPanel">'+stepBody+'</div>'+navBtns+'</section>';
+  const navBtns='<div class="grid two wsStepNav">'+(w.step>0?'<button type="button" class="secondary" onclick="setWsStep('+(w.step-1)+')">← 上一步</button>':'<span></span>')+
+   (w.step<wsWizardSteps.length-1?'<button type="button" class="primary" onclick="setWsStep('+(w.step+1)+')">下一步 →</button>':'<button type="button" class="primary" onclick="runWorkshop(wsInit().result?.routeKind)">重新计算路线</button>')+'</div>';
+  formHtml='<section class="card wsCard" id="wsForm" oninput="invalidateWorkshop()">'+stepper+'<div class="wsStepPanel">'+stepBody+'</div>'+navBtns+'</section>';
  }
 
  return modeBar+formHtml+'<div id="wsOutput" aria-live="polite"></div>'+renderSavedPlansSection();
@@ -949,21 +1032,10 @@ function workshopPage(){
 // ---------- P28-02: Pure Offline <canvas> Share Card PNG & Concise Text Summary ----------
 
 function buildWorkshopTextSummary(r){
- const modeTitle={timeline:'分阶段',plan:'智能规划',training:'目标培养',free:'无限制'}[r.mode]||'培养';
+ const modeTitle=wsRouteName(r);
  const hasPanel=!!r.startPanel;
  const statLine=names.map((n,i)=>hasPanel?n+r.endPanel[i]+'(+'+r.totalGains[i]+')':n+'+'+r.totalGains[i]).join(' ');
- const nodes=[];
- let prev=current(s);
- r.rows.forEach((row,i)=>{
-  const c=row.config,level=r.startLevel+i;
-  const changed=prev.job!==c.job||prev.animal!==c.animal||(c.animal&&prev.bond!==c.bond);
-  const ex=(row.extraExams||0)+(row.threshold!=null?1:0);
-  if(changed||ex>0){
-   const tag=row.threshold!=null?'考'+catalog.jobs[c.job].name+'(≥'+row.threshold+'%)':ex>0?'刷种子考'+ex+'次':'转'+catalog.jobs[c.job].name;
-   nodes.push('Lv.'+level+' '+tag);
-  }
-  prev=c;
- });
+ const nodes=workshopMilestones(r);
  return [
   '【纹章助手战报】'+who(s)+' Lv.'+r.startLevel+' → Lv.'+r.endLevel+'（'+modeTitle+(r.limited?' · 近似':'')+'）',
   '种子 '+r.seed+' | 总涨点 +'+total(r.totalGains)+' | 加权得分 '+r.score+' | 考试 '+r.exams+' 次 | 换装 '+r.changes+' 次',
@@ -1043,9 +1115,9 @@ function drawShareCardCanvas(r,withPortrait){
  ctx.fillText('纹章助手 · 成长工坊 · 培养战报',124,46);
  ctx.fillStyle='#ffffff';ctx.font='700 30px system-ui,sans-serif';
  ctx.fillText((who(s)+' · Lv.'+r.startLevel+' → '+r.endLevel).slice(0,26),124,86);
- const modeLbl={timeline:'分阶段长线',plan:'智能加权',training:'目标达标',free:'无限制试算'}[r.mode]||'培养';
+ const modeLbl=wsRouteName(r);
  ctx.fillStyle='#cde4dc';ctx.font='400 17px system-ui,sans-serif';
- ctx.fillText(modeLbl+' · '+description(current(s)).slice(0,28)+' · 种子 '+r.seed,124,120);
+ ctx.fillText(modeLbl+' · 起始职业 '+description(current(s)).slice(0,28)+' · 种子 '+r.seed,124,120);
 
  // Helper rounded rect
  function rrect(x,y,w,h,rad){
@@ -1058,7 +1130,7 @@ function drawShareCardCanvas(r,withPortrait){
  const kpis=[
   ['预计总涨点','+'+total(r.totalGains)],
   ['加权得分',String(r.score)],
-  ['资格考试',r.exams+' 次'],
+  [r.routeKind==='forecast'?'资格考试':r.routeKind==='plan'?'考试跳点':'考试次数',r.exams+' 次'],
   ['换装次数',r.changes+' 次']
  ];
  const kw=156,kh=78,kg=16,kx0=24,ky0=176;
@@ -1128,17 +1200,7 @@ function drawShareCardCanvas(r,withPortrait){
  rrect(24,680,672,240,18);ctx.fillStyle=card;ctx.fill();ctx.strokeStyle=line;ctx.lineWidth=1.5;ctx.stroke();
  ctx.textAlign='left';ctx.fillStyle=ink;ctx.font='700 20px system-ui,sans-serif';
  ctx.fillText('关键换职与考试节点',46,716);
- const actions=[];
- let prevC=current(s);
- r.rows.forEach((row,i)=>{
-  const c=row.config,lvNow=r.startLevel+i;
-  const chg=prevC.job!==c.job||prevC.animal!==c.animal||(c.animal&&prevC.bond!==c.bond);
-  const ex=(row.extraExams||0)+(row.threshold!=null?1:0);
-  if(chg||ex>0){
-   actions.push('Lv.'+lvNow+'  '+(row.extraExams?'刷种子考'+row.extraExams+'次 · ':'')+(row.threshold!=null?'资格考 ≥'+row.threshold+'% · ':'换装 · ')+description(c));
-  }
-  prevC=c;
- });
+ const actions=workshopMilestones(r);
  ctx.font='500 16px system-ui,sans-serif';
  if(!actions.length){
   ctx.fillStyle=soft;ctx.fillText('全程保持 '+description(current(s))+' 升级，无需考试与换职。',46,756);
@@ -1156,7 +1218,7 @@ function drawShareCardCanvas(r,withPortrait){
 
  // Footer
  ctx.textAlign='center';ctx.fillStyle=soft;ctx.font='500 14px system-ui,sans-serif';
- ctx.fillText('纹章助手 v1.18.0 · 100% 离线本地生成 · 结果请以游戏实机为准',W/2,956);
+ ctx.fillText('纹章助手 · 本机生成 · 结果请以游戏实机为准',W/2,956);
  return cv;
 }
 

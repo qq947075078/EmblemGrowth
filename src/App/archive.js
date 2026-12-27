@@ -230,6 +230,7 @@ function validateArchive(raw,external=false,detached=false){
     valid(['timeline','plan','training','free'].includes(sp.mode),'培养方案模式异常');
     valid(typeof sp.createdAt==='string'&&sp.createdAt.length<=40,'培养方案时间异常');
     valid(integer(sp.startLevel,1,98)&&integer(sp.endLevel,sp.startLevel+1,99)&&seedOk(sp.seed),'培养方案等级或种子异常');
+    if(sp.routeKind!=null)valid(sp.mode==='plan'&&['forecast','plan'].includes(sp.routeKind),'工作台路线类别异常');
     valid(array(sp.weights,9,0,100),'培养方案权重异常');
     if(sp.targets!=null)valid(array(sp.targets,9,0,999),'培养方案目标异常');
     if(sp.hard!=null)valid(Array.isArray(sp.hard)&&sp.hard.length<=9&&array(sp.hard,sp.hard.length,0,8),'培养方案必达项异常');
