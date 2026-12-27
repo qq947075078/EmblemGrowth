@@ -217,7 +217,7 @@ function paintPlannedRoute(){
  }).join('');
  const blocked=planRestriction(route);
  const stageHint=pool&&effectiveSwapMode(s)==='all'&&!s.kit?.stage?'未设置篇章，仅使用已取得资格。请在配装中核对篇章。':'';
- el('route').innerHTML=(lastPlanView.forecast?'<section class="card examForecast">'+lastPlanView.forecast+'</section>':'')+'<div class="card result"><small>'+(lastPlanView.forecast?'原路线 · ':'')+(limited?'近似推荐　·　':'')+'下一个操作　/　Lv.'+lv()+'</small><h2>'+(a.exam?'参加 1 次资格考试':(a.alternate?'切换至 ':'使用 ')+title(a)+' 升级')+'</h2>'+stepEffect(a,cfgOf(a))+'<p>'+(a.exam?'预计通过所需合格率至少 '+a.pass+'%':gainHtml(a.gains))+'</p><div class="summary"><div>总涨点<i>+'+total(route.total)+'</i></div><div>直接升级<i>+'+total(baseline.total)+'</i></div><div>考试次数<i>'+count+'</i></div></div>'+(blocked?'<p>'+txt(blocked)+'</p><button class="cta secondary" onclick="go(7)">核对配装</button>':'<button class="cta secondary" onclick="advance()">'+(a.exam?'确认已考试':'实机涨点一致，确认升级')+'</button>')+'</div>'+
+ el('route').innerHTML=(lastPlanView.forecast?'<section class="card examForecast">'+lastPlanView.forecast+'</section>':'')+'<div class="card result"><small>'+(lastPlanView.forecast?(count?'独立跳点方案 · ':'直接升级方案 · '):'')+(limited?'近似推荐　·　':'')+'下一个操作　/　Lv.'+lv()+'</small><h2>'+(a.exam?'参加 1 次资格考试':(a.alternate?'切换至 ':'使用 ')+title(a)+' 升级')+'</h2>'+stepEffect(a,cfgOf(a))+'<p>'+(a.exam?'预计通过所需合格率至少 '+a.pass+'%':gainHtml(a.gains))+'</p><div class="summary"><div>总涨点<i>+'+total(route.total)+'</i></div><div>直接升级<i>+'+total(baseline.total)+'</i></div><div>考试次数<i>'+count+'</i></div></div>'+(blocked?'<p>'+txt(blocked)+'</p><button class="cta secondary" onclick="go(7)">核对配装</button>':'<button class="cta secondary" onclick="advance()">'+(a.exam?'确认已考试':'实机涨点一致，确认升级')+'</button>')+'</div>'+
  panelReport(route,budget,limited,lastPlanView)+
  '<div class="card"><div class="line"><h2>操作顺序</h2><span class="badge">'+route.steps.length+' 步</span></div><p class="hint">'+stageHint+(blocked?'含未取得的配置，当前路线仅供试算。':'请按实机资格操作。')+'通过考试后会按填写的保底结算，再重新规划。切换配置本身不消耗种子。</p>'+
  exportPlanButton()+statModeToggleHtml()+
@@ -859,11 +859,73 @@ function confirmForecastLevel(){
   try{await settle(step,0,false)}finally{if(planned===single)planned=original}
  })
 }
+// Switch only the visible rows. Exam filtering and the opening action always
+// refer to the original forecast, including while the full route is visible.
+function setForecastMode(button){
+ const panel=button.closest('.fcSchedule');
+ if(panel.dataset.mode===button.dataset.fcMode)return;
+ const scrolled=panel.getBoundingClientRect().top<0;
+ panel.dataset.mode=button.dataset.fcMode;
+ if(scrolled)panel.scrollIntoView({block:'start'});
+ for(const item of panel.querySelectorAll('[data-fc-mode]'))
+  item.setAttribute('aria-pressed',String(item===button))
+}
+function forecastGains(values){
+ return values.map((v,i)=>v?'<span'+(v>1?' class="fcDouble"':'')+'>'+names[i]+' <b>+'+v+'</b></span>':'').join('')||'本级无涨点'
+}
+function forecastRate(row){
+ return '<span class="fcRate"><b>≥ '+row.threshold+'%</b>'+
+  (row.ceiling<100?'<span>上限 '+row.ceiling+'%</span>':'')+'</span>'
+}
+function forecastNext(row,level,allowUpgrade){
+ const exam=row.threshold!=null,job=catalog.jobs[row.config.job];
+ const action=exam?'checkSuggestedJob('+row.config.job+')':allowUpgrade?'confirmForecastLevel()':'';
+ return '<div class="fcNext">'+
+  '<div class="fcNow"><span>Lv.'+level+' · '+(exam?'先考试，再升级':'先升级到 Lv.'+(level+1))+'</span>'+
+  (action?'<button type="button" class="secondary" onclick="'+action+'">'+(exam?'核对本次考试':'核对本级涨点')+' <span aria-hidden="true">›</span></button>':'')+'</div>'+
+  '<div class="fcFocus"><span class="fcPortrait">'+jobIcon(job)+'</span>'+
+   '<div class="fcJob"><strong>'+(exam?'考取 '+txt(job.name):txt(description(row.config))+' 升级')+'</strong>'+
+   (exam?'<span>'+tierLabels[job.certificate]+' ×1</span>':'')+'</div>'+
+   (exam?'<div class="fcNeed">合格率至少<b>'+row.threshold+'%</b></div>':'')+'</div>'+
+  (!exam?'<div class="fcOpening">'+forecastGains(row.step.gains)+'</div>':'')+'</div>'
+}
+function forecastCompare(best,owned){
+ const cells=best.gains.map((v,i)=>{
+  const d=v-owned.gains[i];
+  return '<div class="stCell '+(d>0?'st-up':d<0?'fcMinus':'st-zero')+'"><span>'+names[i]+'</span><b>'+(d>0?'+':'')+d+'</b></div>'
+ }).join('');
+ return '<details class="fcCompare"><summary>加权得分 <span>'+owned.score+' <span aria-hidden="true">→</span> <b>'+best.score+'</b></span>'+
+  '<strong>+'+(best.score-owned.score)+'</strong></summary>'+
+  '<div class="fcHint">与只换已取得职业相比，各项总涨点的变化</div><div class="statMatrix">'+cells+'</div></details>'
+}
+function forecastSchedule(best,basis){
+ const start=basis.level,count=best.rows.length;
+ const rows=best.rows.map((r,i)=>{
+  const job=catalog.jobs[r.config.job],exam=r.threshold!=null,level=start+i;
+  const prior=i?best.rows[i-1].config:basis.current;
+  const changed=prior.job!==r.config.job;
+  const mount=job.animals.find(a=>a.id===r.config.animal);
+  return '<li class="fcStep"'+(exam?' data-exam-job="'+r.config.job+'"':'')+'>'+
+   '<div class="fcLevel">Lv.'+level+'<span> → '+(level+1)+'</span></div>'+
+   '<div class="fcBody"><div class="fcLine">'+jobIcon(job)+
+    '<div class="fcJob"><b>'+txt(job.name)+'</b>'+
+     (exam?'<span>'+tierLabels[job.certificate]+' ×1</span>':'')+
+    '</div>'+(exam?forecastRate(r):'<span class="fcOperation">'+(changed?'换职升级':'升级')+'</span>')+'</div>'+
+    (mount?'<div class="fcMount">'+txt(mount.name)+' · 友好度 '+r.config.bond+'</div>':'')+
+    '<div class="fcGains">'+forecastGains(r.step.gains)+'</div></div></li>'
+ }).join('');
+ return '<div class="fcSchedule" data-mode="exams">'+
+  '<div class="fcSwitch"><div class="segments" role="group" aria-label="查看考证路线">'+
+   '<button type="button" data-fc-mode="exams" aria-pressed="true" onclick="setForecastMode(this)">考试安排 · '+best.exams+'</button>'+
+   '<button type="button" data-fc-mode="levels" aria-pressed="false" onclick="setForecastMode(this)">逐级涨点 · '+count+'</button></div></div>'+
+  '<div class="fcRange"><span>Lv.'+start+' → '+(start+count)+' · 换职 '+best.changes+' 次</span><span>游戏合格率要求</span></div>'+
+  '<ol>'+rows+'</ol></div>'
+}
 async function examForecast(levels,tickets,weights,limits,changes,valid,onOpening){
  const k=atlasKit(draftKit());
  if(!k.stage)return onOpening?'':'<button class="text" onclick="editExamProgress()">设置篇章与名声，比较新职业收益 ›</button>';
  const context='Lv.'+lv()+' · '+txt(stages[k.stage])+' · 名声 '+k.fame;
- const head='<div class="line examControls"><b>考证转职建议</b>'+examFilterEntry()+'</div>'+
+ const head='<div class="line examControls"><h2>考证转职建议</h2>'+examFilterEntry()+'</div>'+
   '<div class="examAssumption"><button class="text" onclick="editExamProgress()">'+context+' ›</button><span>默认武器熟练度足够</span></div>';
  if(!tickets||!changes)return head+'<small>考试或换职次数为 0，未比较新职业。</small>';
  if(!weights.some(Boolean))return head+'<small>请至少设置一项属性权重。</small>';
@@ -871,25 +933,16 @@ async function examForecast(levels,tickets,weights,limits,changes,valid,onOpenin
  const args={basis,end:lv()+levels,points:[],unlimited:false,smartChanges:changes};
  const best=await rpc('timeline',args);
  if(!valid())return '';
- const exams=best.rows.flatMap((r,i)=>r.threshold==null?[]:[{...r,i}]);
+ const firstExam=best.rows.findIndex(r=>r.threshold!=null);
  const caution='<small>最多换职 '+changes+' 次 · '+(limits?.stock?'按库存扣算':'未登记普通证，仅限考试次数')+' · '+(best.limited?'近似搜索':'在候选中比较')+'</small>';
- if(!exams.length)return head+'<p>本次未找到更合算的考证路线。下方跳过考试不指定职业，若无法考试请把预算设为 0。</p>'+caution;
+ if(firstExam<0)return head+'<p>本次未找到更合算的考证路线。若无法参加跳点考试，请将考试预算设为 0。</p>'+caution;
  const owned=await rpc('timeline',{...args,ownedOnly:true});
  if(!valid())return '';
  const diff=best.score-owned.score;
  if(diff<=0)return head+'<p>只用已取得职业即可达到同等或更高得分。</p>'+caution;
- const first=exams[0], job=first.config.job;
- const deltas=best.gains.map((v,i)=>v-owned.gains[i]).map((v,i)=>v?names[i]+(v>0?'+':'')+v:'').filter(Boolean);
  const opening=best.rows[0];
- if(first.i&&onOpening)onOpening({...opening,afterFirst:best.afterFirst});
- const rows=best.rows.map((r,i)=>{
-  const j=catalog.jobs[r.config.job];
-  return '<li'+(r.threshold!=null?' data-exam-job="'+r.config.job+'"':'')+'>Lv.'+(basis.level+i)+'　'+(r.threshold!=null?'考取 '+txt(j.name)+'（'+(tiers[j.certificate]||'战象兵')+'证 ×1，合格率至少 '+r.threshold+'%'+(r.ceiling<100?'，等级上限 '+r.ceiling+'%':'')+'） → ':'')+txt(description(r.config))+' 升级<small>'+fmt(r.step.gains)+'</small></li>';
- }).join('');
- return head+'<p><b>Lv.'+(basis.level+first.i)+' 考取 '+txt(catalog.jobs[job].name)+'</b> · 合格率至少 '+first.threshold+'%</p>'+
-  (first.i?'<small>本级先用 '+txt(description(opening.config))+' 升级 · '+gainHtml(opening.step.gains)+'</small>':'')+
- '<p>相对只换已取得职业，加权得分 '+owned.score+' → '+best.score+'（+'+diff+'）</p><small>'+deltas.join('　')+'</small>'+
-  '<details><summary>查看 '+levels+' 级路线 · 考试 '+best.exams+' 次 · 换职 '+best.changes+' 次</summary><ol>'+rows+'</ol></details>'+caution+
-  '<small>按通过后立即换职试算，不含考试保底。请核对游戏合格率。下方独立方案中的跳过考试不指定职业。</small>'+
-  (!first.i?'<button class="secondary cta" onclick="checkSuggestedJob('+job+')">核对本次考试 ›</button>':onOpening?'<button class="secondary cta" onclick="confirmForecastLevel()">核对本级涨点 ›</button>':'');
+ if(firstExam>0&&onOpening)onOpening({...opening,afterFirst:best.afterFirst});
+ return head+forecastNext(opening,basis.level,onOpening)+forecastCompare(best,owned)+forecastSchedule(best,basis)+
+  '<div class="fcFoot">'+caution+'<small>按考试通过后立即换职试算，未计入考试保底。'+
+  (onOpening?'请在本方案和下方方案中任选其一。':'')+'</small></div>';
 }

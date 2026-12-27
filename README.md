@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 纯离线种子反解、手动/自动凹点规划与全队培养助手**  
 *Air-Gapped Android RNG Seed Solver, Manual/Auto Growth Planner & Team Resource Optimizer for Fire Emblem: Fortune's Weave*
 
-[![Version](https://img.shields.io/badge/Version-v1.22.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.22.1-166653?style=flat-square)](#)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
 [![Offline](https://img.shields.io/badge/Privacy-0%20Network%20Permissions%20%7C%20100%25%20Offline-d49436?style=flat-square)](#)
@@ -29,6 +29,10 @@
 [前往 GitHub Releases 下载安装包](https://github.com/qq947075078/EmblemGrowth/releases) · [首版上线说明与上手指南](docs/首版上线说明_v1.20.0.md)
 
 选择 **EmblemGrowth-1.20.0-universal.apk**，支持 Android 7.0 及以上 ARM64 和 x86_64 设备。升级前请先在「更多」导出存档。本版为公开测试版。
+
+## v1.22.1 · P39 竖屏考证转职建议（本地版）
+
+打开「凹点 → 规划」或培养工作台，查看「考证转职建议」。顶部显示本级先考试还是先升级。「考试安排」只列报考等级、职业、用证和最低合格率。「逐级涨点」列出每级的职业、坐骑和预计加点。点「加权得分」可查看相对只用已取得职业的九项涨点差异。详见 [P39 开发与验收](docs/开发与验收_P39.md)。
 
 ## v1.22.0 · P38 换机与路线导出（本地版）
 

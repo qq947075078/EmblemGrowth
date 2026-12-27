@@ -535,6 +535,108 @@ const run=async()=>{
    console.log('PASS Lv.20 to 22, ambiguity, conflict, panels, keep and rollback',fixture);
    return;
   }
+  if(process.argv.includes('--forecast-ui')){
+   // Use the bridge's actual recommendation as the reference for both views.
+   const loadForecast=async seed=>{
+    const expected=await page.evaluate(async seed=>{
+     Object.assign(s,{seed,verified:true,goal:null,tickets:3,levels:6,swaps:3,
+      kit:{...draftKit(),stage:2,route:1,fame:8},limits:{stock:[2,2,2,0],tier:0}});
+     await save();
+     const args={basis:outfitInput(atlasKit(draftKit())),end:lv()+s.levels,points:[],smartChanges:s.swaps,unlimited:false};
+     const best=await rpc('timeline',args),owned=await rpc('timeline',{...args,ownedOnly:true});
+     go(2);
+     return {from:lv(),score:best.score,base:owned.score,exams:best.exams,deltas:best.gains.map((v,i)=>v-owned.gains[i]),
+      rows:best.rows.map(({config,threshold,step})=>({
+      name:catalog.jobs[config.job].name,icon:catalog.jobs[config.job].icon,job:config.job,threshold,gains:step.gains.flatMap((v,i)=>v?[names[i]+'+'+v]:[])
+     }))};
+    },seed);
+    await page.waitForSelector('#route .examForecast');
+    return expected
+   };
+   const card=page.locator('#route .examForecast'),steps=card.locator('.fcStep');
+   const switcher=mode=>card.locator('[data-fc-mode="'+mode+'"]');
+   const show=async mode=>{
+    await switcher(mode).click();
+    for(const m of ['exams','levels'])assert.equal(await switcher(m).getAttribute('aria-pressed'),String(mode===m))
+   };
+   const state=async()=>({
+    disk:db.prepare('SELECT data FROM saves WHERE id=1').get().data,
+    history:db.prepare('SELECT reason,data FROM backups ORDER BY id').all(),
+    live:await page.evaluate(()=>JSON.stringify(packArchive(archive)))
+   });
+   const fits=async(label,focus='.fcNext')=>{
+    await card.locator(focus).evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    const overflow=await card.evaluate(root=>[...root.querySelectorAll('.fcNow,.fcFocus,.fcOpening,.fcSchedule,.fcCompare,.fcStep,.fcGains,.fcJob,.fcRate,button,summary')]
+     .filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+1).map(e=>[e.className,e.scrollWidth,e.clientWidth]));
+    assert.deepEqual(overflow,[],label+' clipped');
+    await check(label)
+   };
+   const plan=await loadForecast(1),before=await state();
+   const exams=plan.rows.filter(r=>r.threshold!=null);
+   assert(plan.rows[0].threshold!=null&&exams.length>1&&exams.length<plan.rows.length);
+   assert.equal(await switcher('exams').getAttribute('aria-pressed'),'true');
+   assert.equal(await steps.count(),plan.rows.length);
+   assert.equal(await card.locator('.fcStep:visible').count(),plan.exams);
+   assert.equal(await card.locator('.fcStep .fcGains:visible').count(),0);
+   assert.deepEqual(await card.locator('.fcStep[data-exam-job]:visible').evaluateAll(a=>a.map(e=>+e.dataset.examJob)),exams.map(r=>r.job));
+   assert(await card.locator('[onclick="checkSuggestedJob('+exams[0].job+')"]').isVisible());
+   assert((await card.locator('.fcNext').innerText()).includes(exams[0].name));
+   await fits('p39-exams');
+   await card.locator('.fcCompare summary').click();
+   const score=await card.locator('.fcCompare').innerText();
+   for(const v of [plan.base,plan.score,'+'+(plan.score-plan.base)])assert(score.replace(/\s/g,'').includes(String(v)),score);
+   assert.deepEqual(await card.locator('.fcCompare .stCell b').evaluateAll(a=>a.map(e=>Number(e.innerText))),plan.deltas);
+   await fits('p39-compare','.fcCompare');
+   await card.locator('.fcCompare summary').click();
+   await show('levels');
+   assert.equal(await card.locator('.fcStep:visible').count(),plan.rows.length);
+   assert.equal(await card.locator('.fcStep .fcGains:visible').count(),plan.rows.length);
+   for(const [i,row] of plan.rows.entries()){
+    const step=steps.nth(i),text=(await step.innerText()).replace(/\s/g,'');
+    assert(text.includes(String(plan.from+i))&&text.includes(row.name),text);
+    assert.deepEqual(await step.locator('.fcGains>span').evaluateAll(a=>a.map(e=>e.innerText.replace(/\s/g,''))),row.gains);
+    if(row.threshold!=null){
+     const rate=(await step.locator('.fcRate').innerText()).replace(/\s/g,'');
+     assert(rate.includes(row.threshold+'%')&&/≥|至少/.test(rate),rate)
+    }
+    const icon=step.locator('img.jobIcon');
+    assert(await icon.isVisible());
+    assert.equal(await icon.evaluate(async img=>{await img.decode();return img.getAttribute('src')}),'classicons/'+row.icon);
+   }
+   await fits('p39-levels','.fcSchedule');
+   await card.locator('.fcCompare summary').click();
+   await page.locator('#route [data-stat-mode="totals"]').click();
+   assert(await card.locator('.fcCompare[open]').count());
+   assert.equal(await card.locator('.fcStep:visible').count(),plan.rows.length);
+   await card.locator('.fcCompare summary').click();
+   await steps.last().evaluate(e=>e.scrollIntoView({block:'center'}));
+   await show('exams');
+   assert.equal(await card.locator('.fcStep:visible').count(),plan.exams);
+   assert((await card.locator('.fcSchedule').boundingBox()).y>=-1);
+   await show('levels');
+   console.log('PASS exam and level views match the computed jobs, thresholds, gains, score differences and decoded icons');
+
+   await page.setViewportSize({width:320,height:640});
+   await page.evaluate(()=>document.body.classList.add('night'));
+   const big=await page.addStyleTag({content:'.examForecast,.examForecast button,.examForecast summary{font-size:18px!important}'});
+   await fits('p39-night-levels','.fcSchedule');
+   await show('exams');
+   await fits('p39-night-exams');
+   assert.equal(await card.locator('.fcStep:visible').count(),plan.exams);
+   assert.deepEqual(await state(),before);
+   console.log('PASS 320px night mode with large text, comparison and route toggles leave SQLite, snapshots and active archive intact');
+
+   await big.evaluate(e=>e.remove());
+   const delayed=await loadForecast(1266728945);
+   assert(delayed.rows[0].threshold==null&&delayed.rows.some(r=>r.threshold!=null));
+   assert((await card.locator('.fcNext').innerText()).includes(delayed.rows[0].name));
+   assert.deepEqual(await card.locator('.fcOpening>span').evaluateAll(a=>a.map(e=>e.innerText.replace(/\s/g,''))),delayed.rows[0].gains);
+   assert(await card.locator('[onclick="confirmForecastLevel()"]').isVisible());
+   assert.equal(await card.locator('[onclick^="checkSuggestedJob("]').count(),0);
+   await fits('p39-deferred');
+   console.log('PASS a deferred exam prompts verification of the first upgrade instead of an immediate exam');
+   return
+  }
   if(process.argv.includes('--exam-filter')){
    await page.setViewportSize({width:320,height:640});
    const target=await page.evaluate(async()=>{

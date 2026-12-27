@@ -61,6 +61,9 @@ let prefs={theme:'system',awake:false,haptic:false,vectorAvatar:false},screenAct
 function setStatListMode(mode){
  if(mode!=='gains'&&mode!=='totals')return;
  statListMode=mode;
+ // Only the independent results change. Keep the open score details and schedule
+ // so switching the lower stat table cannot collapse the route above it.
+ const forecast=document.querySelector('.examForecast');
  if(tab===9&&typeof paintManual==='function'&&manualDraft?.report)paintManual(manualDraft,manualDraft.report);
  if(tab===2&&typeof paintPlannedRoute==='function'&&lastPlanView)paintPlannedRoute();
  if(tab===6&&typeof comparison!=='undefined'&&comparison&&el('comparison'))el('comparison').innerHTML=goalResults(comparison.p,comparison.r);
@@ -70,6 +73,7 @@ function setStatListMode(mode){
   el('tlResult').innerHTML=timelineDiff(prior,tlSession.reference)+timelineResult(tlSession.report,tlSession.basis);
  }
  if(tab===12&&typeof paintWorkshopOutput==='function'&&typeof wsState!=='undefined'&&wsState?.result)paintWorkshopOutput();
+ if(forecast&&!forecast.isConnected)document.querySelector('.examForecast')?.replaceWith(forecast);
 }
 function statModeToggleHtml(){
  return '<div class="segments statModeBar" role="group" aria-label="显示模式">'+

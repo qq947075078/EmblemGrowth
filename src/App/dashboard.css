@@ -754,10 +754,89 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
 #planTools[hidden]{display:none}
 #planTools .hubStrip{margin:9px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
 #planTools h3{font-size:13px;color:var(--soft)}
-.examForecast{border-left:3px solid var(--leaf)}
+/* One actionable step, then the same forecast filtered by exam or level. */
+.card.examForecast{--fc-gold:#986625;--fc-tint:#f9efd9;--fc-fill:#e3f2e9;padding:13px 15px;overflow-wrap:anywhere}
+.night .examForecast{--fc-gold:#f2d08c;--fc-tint:#473e2e;--fc-fill:#234b41}
+.examForecast .examControls h2{font-size:17px;letter-spacing:.4px}
 .examForecast small{margin-top:6px}
-.examForecast li{padding:7px 0;border-bottom:1px solid var(--line)}
-.examForecast ol{padding-left:20px}
+.examForecast .examAssumption{margin-bottom:3px}
+.fcNext{position:relative;isolation:isolate;overflow:hidden;border-radius:14px;background:linear-gradient(115deg,#103e39,#18574b);color:#fffefa;padding:8px 14px 15px}
+.fcNext:after{content:"";position:absolute;z-index:-1;top:-8px;right:-70px;transform:rotate(45deg);width:125px;height:125px;border:1px solid #f1d7a21c;box-shadow:0 0 0 10px #195848,0 0 0 11px #f1d7a219,0 0 0 24px #185348,0 0 0 25px #f1d7a215}
+.night .fcNext{box-shadow:inset 0 0 0 1px #568172}
+.fcNow,.fcFocus,.fcLine,.fcRange{display:flex;align-items:center;gap:8px}
+.fcNow,.fcRange{justify-content:space-between;flex-wrap:wrap}
+.fcNow{color:#f7db9e;font-size:13px;font-weight:600;margin-bottom:8px;gap:4px}
+.fcNow>span:before{content:"";display:inline-block;width:7px;height:7px;transform:rotate(45deg);background:currentColor;margin:0 8px 1px 2px}
+.fcNext .fcNow button.secondary{color:#163b34;background:#f8e4b6;min-height:38px;font-size:13px;line-height:1.25;padding:6px 10px;border:none;border-radius:9px}
+.fcNow button span{font-size:17px;vertical-align:-1px;margin-left:3px}
+.fcFocus{gap:10px}
+.fcPortrait{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none;background:#fff4d8;border:1px solid #fee6a6;box-shadow:0 0 0 2px #fff6df24}
+.fcPortrait .jobIcon{width:40px;height:40px}
+.fcJob{display:grid;gap:3px;flex:1;min-width:0;line-height:1.35}
+.fcJob strong{font-size:19px;letter-spacing:.4px}
+.fcJob>span,.fcHint,.fcRange,.fcMount,.fcOperation{color:var(--soft);font-size:12px}
+.fcNext .fcJob>span{color:#daebe2;font-size:13px}
+.fcNeed{text-align:right;font-size:12px;line-height:1.3;color:#e0efe5;padding-left:12px;border-left:1px solid #fff3;flex:none}
+.fcNeed b{display:block;font-size:22px;color:#ffdf9f;margin-top:1px}
+.fcCompare{margin:0}
+.fcCompare summary{display:flex;gap:8px;align-items:center;min-height:51px;list-style:none;color:var(--soft);font-size:13px;flex-wrap:wrap}
+.fcCompare summary::-webkit-details-marker{display:none}
+.fcCompare summary>span{margin-left:auto;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fcCompare summary b{color:var(--leaf)}
+.fcCompare summary strong,.fcRate b{font-size:13px;padding:3px 8px;background:var(--fc-fill);color:var(--leaf);border-radius:7px;white-space:nowrap}
+.fcCompare summary:after{content:"";width:7px;height:7px;border:solid var(--soft);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 4px 3px}
+.fcCompare[open] summary:after{transform:rotate(225deg);margin-bottom:-4px}
+.fcCompare .statMatrix{margin:7px 0 14px}
+.stCell.fcMinus{background:#ffefea;border-color:#edc9bf}
+.stCell.fcMinus b,.stCell.fcMinus span{color:#a44931}
+.night .stCell.fcMinus{background:#492e2b;border-color:#71443e}
+.night .stCell.fcMinus b,.night .stCell.fcMinus span{color:#ffbda8}
+.fcSwitch{position:sticky;top:0;z-index:2;background:var(--paper);padding:4px 0}
+.fcSchedule .segments{margin:0;background:var(--wash)}
+.fcSchedule .segments button{font-size:14px;min-height:40px}
+.fcSchedule .segments button[aria-pressed=true]{color:white;background:#18614f}
+.night .fcSchedule .segments button[aria-pressed=true]{background:#30715f}
+.fcRange{margin:8px 0 1px;row-gap:1px}
+.fcSchedule ol{margin:0;padding:0;list-style:none;position:relative}
+.fcSchedule[data-mode="exams"] ol:before{content:"";position:absolute;left:25px;top:30px;bottom:30px;border-left:1px solid var(--line)}
+.fcStep{display:grid;grid-template-columns:51px minmax(0,1fr);gap:11px;position:relative}
+.fcSchedule[data-mode="levels"] .fcStep:before{content:"";position:absolute;left:25px;top:0;bottom:0;border-left:1px solid var(--line)}
+.fcSchedule[data-mode="levels"] .fcStep:first-child:before{top:30px}
+.fcSchedule[data-mode="levels"] .fcStep:last-child:before{bottom:calc(100% - 30px)}
+.fcLevel{z-index:1;text-align:center;align-self:start;padding:4px 1px;margin-top:16px;color:var(--leaf);font-size:13px;line-height:1.3;font-weight:650;background:var(--wash);border-radius:8px}
+.fcStep[data-exam-job] .fcLevel{color:var(--fc-gold);background:var(--fc-tint)}
+.fcLevel span{display:none}
+.fcBody{min-width:0;padding:10px 0}
+.fcSchedule[data-mode="levels"] .fcStep+.fcStep .fcBody,.fcSchedule[data-mode="exams"] [data-exam-job]~[data-exam-job] .fcBody{border-top:1px solid var(--line)}
+.fcLine{min-height:38px}
+.fcLine .jobIcon{width:30px;height:30px}
+.fcLine .fcJob{gap:2px;font-size:15px}
+.fcRate{text-align:right;display:grid;gap:3px;justify-items:end}
+.fcRate span{font-size:12px;color:var(--soft)}
+.fcMount{margin-top:4px}
+.fcGains,.fcOpening{display:flex;flex-wrap:wrap;gap:4px;font-size:12px;margin-top:6px}
+.fcGains>span,.fcOpening>span{padding:2px 6px;border-radius:6px;white-space:nowrap;background:var(--wash);color:var(--leaf)}
+.fcOpening{margin-top:10px}
+.fcOpening>span{background:#ffffff1c;color:white}
+.fcGains .fcDouble,.fcOpening .fcDouble{background:var(--fc-tint);color:var(--fc-gold)}
+.fcSchedule[data-mode="exams"] :is(.fcStep:not([data-exam-job]),.fcGains,.fcMount){display:none}
+.fcSchedule[data-mode="levels"] .fcLevel span{display:block}
+.fcSchedule[data-mode="levels"] .fcLevel{margin-top:9px}
+.fcFoot{border-top:1px solid var(--line);padding-top:4px}
+.fcFoot small{font-size:12px}
+@media(max-width:360px){
+ .card.examForecast{padding:10px}
+ .fcNext{padding-inline:10px}
+ .fcFocus,.fcStep,.fcLine{gap:6px}
+ .fcPortrait{width:40px;height:40px}
+ .fcPortrait .jobIcon{width:34px;height:34px}
+ .fcJob strong{font-size:17px}
+ .fcNeed{padding-left:7px}
+ .fcNow{font-size:12px}
+ .fcNext .fcNow button.secondary{font-size:12px;padding:6px 8px}
+ .fcStep .jobIcon{width:25px;height:25px}
+ .fcCompare summary{gap:5px}
+}
 .examControls,.examAssumption{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:3px 8px}
 .examAssumption{color:var(--soft);font-size:12px}
 .examAssumption button.text,.examControls button.text{font-size:13px;min-height:38px}
