@@ -1046,3 +1046,174 @@ button.seedHelp{border:none;background:transparent;min-height:40px;margin:-8px 0
  .ocrViewerBar{min-height:44px;padding:2px 12px}
  #ocrViewer button{min-height:40px;padding:5px 8px}
 }
+
+/* P45–P50 · Home and accessible touch controls */
+body.welcomeScreen :is(nav,#hero,#switchProfile){display:none}
+body.welcomeScreen #app{display:block;padding-bottom:20px}
+body.welcomeScreen header .identity{min-height:68px;margin:8px 0}
+body.welcomeScreen #sub{max-width:100%}
+.welcome .grid.two{margin-top:10px;gap:10px}
+.welcome .grid button,.welcomeDemo button{padding:10px 6px;font-size:15px;min-height:48px}
+.welcome #importFile{width:100%;margin-top:9px;font-size:15px;min-height:46px}
+.welcomeDemo{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.welcomeDemo small{margin-top:4px;color:var(--soft);font-size:13px}
+.welcomeDemo button{flex:none;padding-inline:12px}
+#backStart{color:#ffe9a7;min-height:44px}
+.afterExam{margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:14px;line-height:1.6}
+.afterExam>div{margin-top:4px;color:var(--soft)}
+.startExplain{font-size:14px;line-height:1.6;margin-block:10px}
+.homePaths.card{padding:6px 13px 9px}
+#app .homePaths button{font-size:15px;border:0;color:var(--leaf);padding:10px 4px;background:transparent;min-height:48px}
+.homePaths .homeQuickRow{display:flex;gap:5px}
+.homeQuickRow button{flex:1}
+#app .homeWorkshopBtn{display:flex;width:100%;align-items:center;justify-content:space-between;gap:6px;margin:0;border-bottom:1px solid var(--line);border-radius:0}
+.homeWorkshopBtn span{font-size:13px;color:var(--soft);font-weight:500}
+#app .focus #undoAction{background:none;min-height:44px;color:var(--leaf);border:0;font-size:14px;padding:5px}
+.focus .line:has(#undoAction){gap:5px;flex-wrap:wrap}
+#dailyCorrection p{margin:8px 0 12px}
+#dailyCorrection button{display:block;text-align:left;width:100%;margin:8px 0;padding:12px;min-height:48px;font-size:15px}
+#dailyCorrection small{font-weight:400;line-height:1.5;font-size:13px;color:var(--soft);margin-top:4px}
+#dock #homeMismatch{font-size:15px;min-width:5em}
+#dock #nextButton{padding-inline:6px}
+.skipNotice{font-size:13px;line-height:1.5;color:var(--brass)}
+@media(max-width:369px){
+ .welcome .grid button,.welcomeDemo button{font-size:14px}
+ #app .homeQuickRow button{font-size:14px;padding-inline:0}
+ #dock #nextButton{font-size:15px}
+}
+
+body.welcomeScreen[data-page="setup"] #apply{bottom:calc(8px + env(safe-area-inset-bottom))}
+#historyMore{display:block;width:100%;min-height:46px;margin:10px 0}
+#historyList .row{align-items:center;gap:10px;min-height:50px}
+#historyList .row b{flex:none;font-variant-numeric:tabular-nums}
+#historyList .row .grow{overflow-wrap:anywhere}
+#historyList .row button{flex:none;min-width:46px;min-height:46px}
+#recordHistory>.text,#recordEntry .text,#app #dismiss{min-height:44px}
+#recordEntry .line>.text{flex:none}
+#app :is(input,select,textarea):focus-visible,dialog :is(input,select,textarea):focus-visible{outline:2px solid var(--leaf);outline-offset:1px}
+
+/* P46 · Shared observation capture and recovery controls */
+#recordEntry .line,#recordHistory .line{gap:8px}
+#recordEntry .hint,#recordBase .hint,#recordHistory .hint,#syncForm .hint{font-size:13px;line-height:1.6;margin:7px 0}
+#recordEntry .line>button,#recordBase button,#recordHistory button,#syncForm :is(summary,button),#syncForm label>select,#syncKeep{min-height:44px}
+#recordEntry>div:first-child{margin-top:-6px}
+#recordEntry .line h3{font-size:16px}
+#recordEntry .note{padding-block:3px;margin:4px 0}
+#recordEntry .note button{padding-inline:6px}
+#openOcrBtn{width:100%;min-height:46px;margin:6px 0 10px}
+#recordBase button{padding-inline:5px;font-size:14px}
+#recordHistory .row .grow{overflow-wrap:anywhere}
+#recordNotice:not(:empty){margin-top:10px;color:var(--brass);font-size:14px}
+#recordEntry .gains button,#syncForm .gains button{touch-action:pan-y pinch-zoom;user-select:none;-webkit-touch-callout:none}
+#recordEntry .gains strong,#syncForm .gains strong{color:var(--soft)}
+#recordEntry .gains button:is(.on,.double) strong,#syncForm .gains button:is(.on,.double) strong{color:inherit}
+#recordEntry .gains button.on,#syncForm .gains button.on{color:#fff}
+#recordEntry .gains button.double,#syncForm .gains button.double{color:var(--brass)}
+#syncForm .grid.two>label{margin:0;min-width:0}
+#syncForm .grid.two{margin:9px 0}
+#syncForm .grid.two :is(input,select){min-height:44px}
+#syncForm .grid.two select{padding-inline:5px}
+#syncForm .grid.two label,#syncForm>label,#syncKeep{font-size:14px}
+#syncForm summary{padding-block:10px}
+#syncForm :is(.wsFold,#syncKeep){margin-top:9px}
+#syncForm #syncTapGrid button{min-height:52px;padding-inline:7px}
+#syncTapGrid strong{font-size:16px;right:7px}
+#syncForm .gains{gap:6px}
+#syncSummary,#syncMatches .note{margin:12px 0 0;line-height:1.6;font-size:14px}
+#syncLog>div{display:grid;grid-template-columns:max-content minmax(0,1fr);padding:7px 0;gap:10px;border-bottom:1px solid var(--line);font-size:14px}
+#syncLog b{color:var(--leaf)}
+#syncLog span{overflow-wrap:anywhere}
+#syncMatches:not(:empty){padding-block:6px}
+#syncDecision select{padding-inline:6px}
+@media(max-width:355px){
+ #recordEntry .line h3{font-size:15px}
+ #syncForm #syncTapGrid button{padding:6px 1px;text-align:center}
+ #syncForm #syncTapGrid strong{position:static;display:block}
+ #syncForm .grid.two label{font-size:13px}
+}
+
+/* P49 · shared inventory, pinning and checkpoint recovery */
+#inventoryCard #teamDemand{margin:6px 0 10px;border-radius:11px;background:var(--wash);padding:0 10px;overflow-wrap:anywhere}
+#teamDemand summary{display:list-item;font-size:14px;font-weight:650;min-height:44px;padding:11px 0;color:var(--leaf)}
+#inventoryCard #teamDemand.teamShort{background:#fff0db}
+#inventoryCard #teamDemand.teamShort summary,.teamDebt,.batchRisk{color:#993d22}
+.night #inventoryCard #teamDemand.teamShort{background:#462e1e}
+.night #inventoryCard #teamDemand.teamShort summary,.night .teamDebt,.night .batchRisk{color:#ffcb9f}
+#teamDemand table{width:100%;font-size:13px;text-align:right;border-collapse:collapse;background:var(--paper);margin:0 0 8px}
+#teamDemand :is(th,td){padding:6px 4px;border-bottom:1px solid var(--line)}
+#teamDemand th:first-child{text-align:left}
+#teamDemand small{display:block;padding-bottom:7px;font-size:13px}
+#teamDemand button{min-height:44px;margin:0 0 8px}
+.team :is(.tsPill,button.text,.p9Filters button){min-height:44px}
+.team .tsPill[aria-pressed=true]{outline:2px solid var(--leaf);outline-offset:-2px;color:var(--leaf)}
+.team .tsPill.alert[aria-pressed=true]{outline-color:var(--brass);color:var(--brass)}
+.team .teamEntry{display:flex;align-items:stretch;gap:0}
+.teamEntry .member{min-width:0;flex:1;width:auto}
+.team .teamPin{flex:none;width:44px;padding:0;background:transparent;border:0;color:var(--soft);font-size:25px}
+.team .teamPin[aria-pressed=true]{color:var(--brass)}
+.team .teamEntry .memberAction{font-size:13px}
+.team .teamEntry .p9Tag{font-size:11px}
+.team .batchBar{font-size:14px}
+.team .batchBar .p9Filters{margin:4px 0 0}
+.team .member.batchChecked .missingInfo{color:var(--soft);background:none}
+.batchReview{display:grid;overflow:auto;max-height:36vh;margin:8px 0;border-block:1px solid var(--line)}
+.batchReview label{display:flex;gap:10px;align-items:center;font-size:14px;color:inherit;min-height:48px;padding:7px 0;overflow-wrap:anywhere}
+.batchReview label+label{border-top:1px solid var(--line)}
+.batchReview input[type=checkbox]{width:22px;height:22px;flex:none;padding:0;margin:0;accent-color:#a33d32}
+.batchRisk,#batchReviewTotal{display:block;font-size:14px;margin-bottom:5px}
+#teamCheckpoints .row[data-key-point=true] b{color:var(--brass)}
+#teamCheckpoints .row .grow{min-width:0;overflow-wrap:anywhere}
+#teamCheckpoints .row button{flex:none;min-height:44px}
+@media(max-width:370px){
+ .team .teamEntry .member{gap:6px;padding:8px}
+ .team .teamEntry .member .face{width:34px;height:34px}
+ .team .teamEntry .memberAction{font-size:12px}
+ .team .teamEntry .member:not([aria-pressed=true]) .memberAction{display:none}
+ .team .teamEntry .member:not([aria-pressed=true]){grid-template-columns:auto minmax(0,1fr)}
+ #teamCheckpoints .row{gap:6px}
+ #teamDemand table{font-size:12px}
+}
+/* P49 · keep action and demand readable on small screens */
+.team .teamEntry .teamNext{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;color:var(--leaf)}
+.team .teamEntry .memberInfo{min-width:0;overflow-wrap:anywhere}
+.team .teamEntry .missingInfo{display:inline-block}
+.team .teamEntry .p9Tag{font-size:12px}
+
+/* P47: Workshop goals, shared draft, and 8-step progress */
+#wsForm .wsGoalGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 6px}
+#wsForm .wsGoalBtn{align-items:center;justify-content:center;min-height:46px;padding:7px 4px;text-align:center}
+#wsForm .wsGoalBtn b{font-size:14px;line-height:1.45}
+.wsGoalHint{margin:8px 0 12px;color:var(--soft);line-height:1.5;font-size:13px}
+#wsForm .wsPresetBar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#wsForm .wsPresetBar button{min-height:44px;line-height:1.32;padding:5px 3px;border-radius:10px;font-size:13px}
+#wsForm .wsPresetBar button:first-child{grid-column:1/-1}
+#wsForm .wsStepper{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#wsForm .wsStepChip{min-height:44px;justify-content:center;padding:5px 2px;gap:4px}
+#wsForm .wsStepChip span{white-space:normal;line-height:1.25}
+#wsForm .wsShortcuts{margin-top:6px;gap:4px}
+#wsForm .wsShortcuts button,#wsForm .wsQuickLinks button{font-size:13px;min-height:44px;padding:4px 2px}
+#wsForm .wsQuickLinks{padding:0;margin-top:2px;border:0}
+#wsForm .wsFold{padding:0 10px}
+#wsForm .wsFold[open]{padding-bottom:10px}
+#wsForm .wsFold>summary,.wsCompare>summary,.wsVizFold>summary{padding:12px 0;line-height:1.5;font-size:14px;color:var(--leaf);cursor:pointer;font-weight:600}
+#wsForm .wsNumbers{margin-top:10px}
+#wsForm #wsStatus:empty{display:none}
+#wsForm .wsHardChk{min-height:36px;margin:0;font-size:13px;gap:5px}
+#wsForm .wsHardChk input{width:18px;height:18px}
+@media(max-width:380px){#wsForm .wsPresetBar button{font-size:12px}#wsForm .wsStepChip{gap:2px}#wsForm .wsStepChip i{width:16px;height:16px}}
+@media(min-width:480px){#wsForm .wsPresetBar{grid-template-columns:1.2fr repeat(4,minmax(0,1fr))}#wsForm .wsPresetBar button:first-child{grid-column:auto}}
+
+/* P48: route costs and comparable gains */
+.wsDifference,.wsBaseline{font-size:13px;line-height:1.6;margin:10px 0 0;padding:9px 10px;border-radius:10px;background:var(--muted-surface)}
+.wsDifference b,.wsCompare td:last-child{color:var(--leaf);font-weight:700}
+.wsCompare table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.wsCompare td,.wsCompare th{border-bottom:1px solid var(--line);text-align:center;padding:6px 1px;font-weight:500;line-height:1.5;overflow-wrap:anywhere}
+.wsCompare thead th,.wsCompare tr:nth-last-child(-n+3) th{background:var(--muted-surface);font-weight:700}
+.wsCompare small,.wsUsage{font-size:12px;line-height:1.5}
+.wsCompare[open]{margin-bottom:8px}
+.wsResultNav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 10px;border-radius:12px;border:1px solid var(--line);background:var(--muted-surface)}
+.wsResultNav .text{padding:4px 2px;min-height:44px;font-size:13px}
+.wsVizFold{min-width:0}
+#wsOutput .fcCompare>summary{flex-wrap:wrap}
+#wsOutput .fcCompare>summary>span{white-space:nowrap}
+@media(max-width:350px){.wsCompare table,.wsResultNav .text{font-size:12px}}

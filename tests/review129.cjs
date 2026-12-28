@@ -278,6 +278,7 @@ async function run(){
      const m={...fresh(false),id:uid('p'),runId:br.runId,branchId:br.id,unit:i%64,unitKey:catalog.units[i%64].portrait,
       nick:'队员'+(i+1),seed:i<8?1266728945+i:null,verified:i<6,tickets:4,limits:{stats:null,caps:null,minimums:zero(),stock:[1,1,0,0],tier:0}};
      if(i===1)m.goal={kind:'max',parts:[1,1,1],required:[],minimum:0,index:0,waits:[3,0,0],limited:false};
+     if(i===2)m.limits.tier=1; // The second route has separate intermediate stock.
      if(i===2)m.goal={kind:'max',parts:[1,1,1],required:[],minimum:0,index:0,waits:[0,1,0],limited:false};
      list.push(m);
     }
@@ -807,7 +808,7 @@ async function run(){
     const stream=await rpc('plan',{seed:s.seed,rates,levels:10,tickets:0,weights:s.weights,floor:s.floor});
     const steps=stream.route.steps;
     el('syncRows').value=steps.slice(5,8).map(st=>st.gains.join('')).join('\n');
-    await findProgress();const one=el('syncMatches').innerText,preview=syncDraft.result?.r.matches[0].seed;
+    el('syncKeep').value='0';await findProgress();const one=el('syncMatches').innerText,preview=syncDraft.result?.r.matches[0].seed;
     el('syncKeep').value=1;await findProgress();
     const narrow=document.documentElement.scrollWidth<=320;
     await useProgress();
@@ -1294,7 +1295,7 @@ async function run(){
    const restored={base:s.base,stats:s.baseStats,count:s.rows.length};
    await resetCase();s.seed=null;s.verified=false;s.rows=[];s.demo=false;s.base=8;await save('空记录');go(0);
    ocrBatchState={profileId:s.id,syncBase:false,syncStats:false,edits:[{selected:true,levelBefore:8,gains:[1,1,0,0,0,0,0,0,0]}]};
-   await commitOcrBatch(false);discard();mark(1);mark(3);append();await writing;
+   await commitOcrBatch(false);discard();mark(1);mark(3);await append();await writing;
    const before=s.rows.length,btn=el('undoOcrBatch');
    if(btn&&!btn.disabled)btn.click();while(savingAction)await new Promise(r=>setTimeout(r,15));
    return {imported,restored,before,after:s.rows.length,available:!!btn}

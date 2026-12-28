@@ -137,7 +137,7 @@ async function commitArchive(mutator,reason,opts={}){
   if(ok===false)return false;
   for(const x of candidate.files)x.unitKey=catalog.units[x.unit].portrait;
   const validated=validateArchive(candidate,false,true);
-  await rpc('save',{archive:archivePayload(validated),reason});
+  await writeArchive(archivePayload(validated),reason);
   archive=validated;
   s=archive.files[archive.index];
   writing=Promise.resolve()
@@ -456,19 +456,28 @@ async function switchBranch(branchId,reason='切换分支前'){
  },reason,{go:3});
  if(ok){discard();planned=null;rememberUnit()}
 }
-function openCloneProfile(){
- const br=currentBranch();
- openP9Modal('复制当前档案',
-  '<p class="hint">将复制「'+txt(who(s))+'」当前的等级、种子、记录和配置。复制不会增加真实证书。</p>'+
-  '<label>新档案名称<input id="p9CloneNick" maxlength="18" value="'+txt(('副本 · '+who(s)).slice(0,18))+'"></label>'+
-  '<button class="primary cta" id="p9CloneTrial">创建独立试算副本<small style="color:#e8fff5">隔离共享账本，不影响正式库存</small></button>'+
-  (br.kind==='official'?'<button class="secondary cta" id="p9CloneOfficial">创建同分支正式副本<small>作为独立实例加入当前分支</small></button>':''));
+function canKeepTrial(){
+ return s.trial&&currentBranch().kind==='official'&&s.seed!=null&&!needsSeedCheck(s)
+}
+function openCloneProfile(keepVerified=false){
+ const br=currentBranch(),owner=s;
+ if(keepVerified&&!canKeepTrial())return toast('请先核对试算档和当前分支');
+ const nick=keepVerified?'正式 · '+who(s).replace(/^(?:试算|续算|副本) · /,''):'副本 · '+who(s);
+ const review=s.trial&&br.kind==='official'?`<p class="note">${txt(seedSource(s))} · Lv.${levelOf(s)} · ${txt(description(current(s)))}<br>
+  ${needsSeedCheck(s)?'种子尚未核对，复制后仍需核对。<br>':''}正式副本的考试预算为 ${s.tickets} 次。${br.inventory.mode==='shared'?'后续考试会使用本分支共享库存。':'后续使用自己的库存。'}请在「配装」核对职业、证书和预算。原试算档将保留。</p>`:'';
+ openP9Modal(keepVerified?'另存正式档':'复制当前档案',
+  '<p class="hint">复制「'+txt(who(s))+'」当前的等级、种子、记录和配置。复制不会增加真实证书。</p>'+review+
+  '<label>新档案名称<input id="p9CloneNick" maxlength="18" value="'+txt(nick.slice(0,18))+'"></label>'+
+  (keepVerified?'':'<button class="primary cta" id="p9CloneTrial">创建独立试算副本<small style="color:#e8fff5">隔离共享账本，不影响正式库存</small></button>')+
+  (br.kind==='official'?'<button class="'+(keepVerified?'primary':'secondary')+' cta" id="p9CloneOfficial">创建同分支正式副本</button>':''));
  const doClone=async asTrial=>{
   const nick=el('p9CloneNick').value.trim().slice(0,18);
   closeP9Modal();
   const ok=await commitArchive(cand=>{
    const cur=cand.files[cand.index];
+   if(s!==owner||cur.id!==owner.id||cand.activeBranchId!==br.id)throw Error('P9:档案已变化，请重试');
    const copy=clone(cur);
+   delete copy.teamPinned;
    copy.id=uid('p');
    copy.nick=nick||((asTrial?'试算 · ':'副本 · ')+who(cur)).slice(0,18);
    copy.trial=asTrial||cand.branches.find(b=>b.id===cur.branchId).kind==='trial';
@@ -482,10 +491,13 @@ function openCloneProfile(){
    cand.files.push(copy);
    cand.activeProfileId=copy.id;
    cand.index=cand.files.length-1
-  },asTrial?'创建试算副本前':'复制档案前',{go:3});
-  if(ok)toast(asTrial?'已创建独立试算副本':'已创建正式副本')
+  },asTrial?'创建试算副本前':'复制档案前',{stay:true});
+  if(ok){
+   teamFilter='all';discard();planned=null;go(3);
+   toast(asTrial?'已创建独立试算副本':owner.trial?'已另存正式档，请核对配装与库存':'已创建正式副本')
+  }
  };
- el('p9CloneTrial').onclick=()=>doClone(true);
+ if(el('p9CloneTrial'))el('p9CloneTrial').onclick=()=>doClone(true);
  if(el('p9CloneOfficial'))el('p9CloneOfficial').onclick=()=>doClone(false)
 }
 function openPinCheckpoint(){
@@ -655,11 +667,88 @@ function memberMissing(x){
  if(!x.limits?.stats)m.push('缺面板');
  return m
 }
-function memberPlanHint(x,br){
- const shared=isSharedActive(x);
+// A locked route spends one tier per profile, including manual, training and
+// allocation goals. Already executed waits are decremented at confirmation.
+// A timeline is a projection with future supplies and conditional exams, so
+// we never substitute estimated or unconfirmed supplies for today's balance.
+function teamDemand(members,br){
+ const shared=br.kind==='official'&&br.inventory.mode==='shared';
+ const rows=tierLabels.map((label,tier)=>({label,have:tier===4?br.inventory.elephant:br.inventory.stock[tier],need:0}));
+ const hints=new Map();
+ let unresolved=0,isolated=0;
+ for(const x of members){
+  const hint=memberPlanHint(x);
+  hints.set(x.id,hint);
+  if(!shared)continue;
+  if(x.trial){isolated++;continue}
+  if(hint.unknown){unresolved++;continue}
+  if(hint.need>0)rows[hint.tier].need+=hint.need
+ }
+ const gaps=rows.filter(r=>r.need>r.have);
+ let affected=0;
+ for(const x of members){
+  const h=hints.get(x.id);
+  if(!shared||x.trial)continue;
+  if(h.unknown){h.stockNote='证书待核实';continue}
+  if(!h.need)continue;
+  const r=rows[h.tier];
+  h.conflict=r.need>r.have;
+  if(h.conflict)affected++;
+  h.stockNote=(h.conflict?'同队缺证 · ':'')+r.label+'需 '+h.need+' 张'
+ }
+ return {shared,rows,hints,affected,unresolved,isolated,gaps}
+}
+function teamDemandDetails(d){
+ if(!d.shared)return '';
+ const known=d.rows.some(r=>r.need);
+ const title=d.gaps.length?d.gaps.map(r=>r.label+'缺 '+(r.need-r.have)+' 张').join('、'):
+  d.unresolved?'有 '+d.unresolved+' 条分阶段路线待核实':known?'已知路线库存足够':'暂无路线占用证书';
+ return `<details id="teamDemand" ${d.gaps.length?'class="teamShort"':''}>
+ <summary>${title}</summary>
+ <table><thead><tr><th>证书</th><th>库存</th><th>需用</th><th>余缺</th></tr></thead>
+ <tbody>${d.rows.map(r=>`<tr><th scope="row">${r.label}</th><td>${r.have}</td><td>${r.need}</td><td class="${r.need>r.have?'teamDebt':''}">${r.need>r.have?'缺 '+(r.need-r.have):'余 '+(r.have-r.need)}</td></tr>`).join('')}</tbody></table>
+ <small>只统计本分支正式档已锁定的剩余考试。试算档${d.isolated?'（'+d.isolated+' 份）':''}和未来补给不计入。预览不扣证。</small>
+ ${d.gaps.length?'<button class="secondary cta" onclick="setTeamFilter(\'short\')">查看缺证涉及的 '+d.affected+' 份档案</button>':''}
+ ${d.unresolved?'<button class="text cta" onclick="setTeamFilter(\'unknown\')">另有 '+d.unresolved+' 条分阶段路线未计入，查看 ›</button>':''}
+ </details>`
+}
+function activeTeamGoal(x){
+ return !!x.goal&&x.goal.index<x.goal.waits.length
+}
+function filterTeamMembers(members,d,filter=teamFilter){
+ const result=members.filter(x=>{
+  if(filter==='active')return activeTeamGoal(x);
+  if(filter==='unverified')return needsSeedCheck(x);
+  if(filter==='gap')return memberGap(x)>0;
+  if(filter==='missing')return memberMissing(x).length>0;
+  if(filter==='trial')return !!x.trial;
+  if(filter==='official')return !x.trial;
+  if(filter==='short')return !!d.hints.get(x.id).conflict;
+  if(filter==='unknown')return d.shared&&!x.trial&&d.hints.get(x.id).unknown;
+  if(filter==='covered')return d.shared&&!x.trial&&d.hints.get(x.id).need>0;
+  return true
+ });
+ // recent is keyed by character in the existing archive. Keep every copy
+ // accessible even when multiple archives represent the same character.
+ if(filter==='recent'){
+  const order=new Map(archive.recent.map((key,i)=>[key,i]));
+  const recentRank=x=>x===s?-1:order.get(x.unitKey)??99;
+  return result.sort((a,b)=>recentRank(a)-recentRank(b))
+ }
+ return result.sort((a,b)=>Number(b.teamPinned===true)-Number(a.teamPinned===true))
+}
+function teamStats(members,d){
+ const pill=(key,label,n,state='')=>`<button type="button" class="tsPill ${state}" data-tf="${key}" aria-pressed="${teamFilter===key}" onclick="setTeamFilter(this.dataset.tf)">${label}${n==null?'':' <b>'+n+'</b>'}</button>`;
+ const review=members.filter(needsSeedCheck).length;
+ const stock=!d.shared?'<span class="tsPill">独立库存</span>':d.affected?pill('short','缺证预警',d.affected,'alert'):
+  d.unresolved?pill('unknown','证书待核实',d.unresolved,'warn'):d.rows.some(r=>r.need)?pill('covered','库存覆盖',null,'ok'):'<span class="tsPill">暂无占用</span>';
+ return '<div class="teamSummaryStrip" id="teamSummaryBar">'+pill('active','活跃路线',members.filter(activeTeamGoal).length)+
+  pill('unverified','待核对',review,review?'warn':'')+stock+'</div>'
+}
+function memberPlanHint(x){
  if(x.goal){
+  if(!activeTeamGoal(x))return {nextHint:'路线已完成'};
   const remWaits=x.goal.waits.slice(x.goal.index);
-  const remExams=total(remWaits);
   const nextExIdx=remWaits.findIndex(w=>w>0);
   let nextHint='';
   if(nextExIdx===0)nextHint='本级需考 '+remWaits[0]+' 次';
@@ -669,25 +758,16 @@ function memberPlanHint(x,br){
    if(gear){
     const curJ=current(x).job;
     const swapIdx=gear.slice(x.goal.index).findIndex(g=>g.job!==curJ);
-    nextHint=swapIdx===0?'本级转职':swapIdx>0?'距转职 '+swapIdx+' 级':'剩 '+remWaits.length+' 级';
-   }else nextHint='剩 '+remWaits.length+' 级';
+    nextHint=swapIdx===0?'本级转职':swapIdx>0?'距转职 '+swapIdx+' 级':'剩 '+remWaits.length+' 级'
+   }else nextHint='剩 '+remWaits.length+' 级'
   }
-  let shortage=0,stockNote='';
-  if(shared&&remExams>0){
-   const t=x.goal.resourceTier??(x.limits?.tier??0);
-   const have=t===4?br.inventory.elephant:(br.inventory.stock[t]??0);
-   if(remExams>have){
-    shortage=remExams-have;
-    stockNote='缺'+(t===4?'战象':tiers[t])+'证'+shortage;
-   }else stockNote='库存充足';
-  }
-  return {nextHint,shortage,stockNote};
+  return {nextHint,need:total(remWaits),tier:x.goal.resourceTier??x.limits?.tier??0}
  }
  if(x.timeline&&x.timeline.end>levelOf(x)){
   const nextPt=(x.timeline.points||[]).find(p=>p.level>levelOf(x));
-  return {nextHint:nextPt?'距节点 Lv.'+nextPt.level+'('+(nextPt.level-levelOf(x))+'级)':'分阶段至 Lv.'+x.timeline.end,shortage:0,stockNote:''};
+  return {nextHint:nextPt?'距节点 Lv.'+nextPt.level+'('+(nextPt.level-levelOf(x))+')':'分阶段至 Lv.'+x.timeline.end,unknown:true}
  }
- return {nextHint:'',shortage:0,stockNote:''};
+ return {nextHint:''}
 }
 function memberRouteLabel(x){
  if(x.seed==null)return '未反解 · '+x.rows.length+' 次观测';
@@ -701,7 +781,26 @@ function memberGoalLabel(x){
  if(x.goal?.outfit)return '配装路线 · '+goalStatus(x.goal);
  return (x.goal.manual?'手动路线':goalNames[x.goal.kind])+' · '+goalStatus(x.goal)
 }
-function setTeamFilter(f){teamFilter=f;render()}
+function setTeamFilter(f){
+ teamFilter=f;
+ render();
+ el('teamSummaryBar')?.scrollIntoView({block:'nearest'})
+}
+async function toggleMemberPin(id){
+ const branchId=archive.activeBranchId;
+ const ok=await commitArchive(cand=>{
+  const person=cand.files.find(f=>f.id===id&&f.branchId===branchId);
+  if(!person||cand.activeBranchId!==branchId)return false;
+  if(person.teamPinned===true)delete person.teamPinned;
+  else person.teamPinned=true
+ },'修改常用档案前',{stay:true});
+ if(ok){
+  if(teamFilter==='recent')teamFilter='all';
+  render();
+  el('teamSummaryBar')?.scrollIntoView({block:'nearest'});
+  toast(archive.files.find(x=>x.id===id)?.teamPinned?'已置顶到队伍与切换列表':'已取消置顶')
+ }
+}
 function toggleTeamBatchMode(force){
  teamBatchMode=typeof force==='boolean'?force:!teamBatchMode;
  teamBatchIds.clear();
@@ -715,62 +814,74 @@ function toggleBatchProfile(id){
  teamBatchIds.add(id);
  render()
 }
-function selectBatchTrials(){
- const mates=branchProfiles(archive.activeBranchId);
- const maxDel=Math.max(0,mates.length-1);
+function selectBatchFiltered(trials=false){
+ const members=branchProfiles();
+ const list=filterTeamMembers(members,teamDemand(members,currentBranch()),trials?'trial':teamFilter);
  teamBatchIds.clear();
- for(const m of mates){
-  if(m.trial&&teamBatchIds.size<maxDel)teamBatchIds.add(m.id)
- }
- if(!teamBatchIds.size)toast('当前分支没有可选的试算档');
- render()
-}
-function selectBatchFiltered(){
- const mates=branchProfiles(archive.activeBranchId);
- const maxDel=Math.max(0,mates.length-1);
- const list=mates.filter(x=>{
-  if(teamFilter==='active')return !!x.goal;
-  if(teamFilter==='unverified')return needsSeedCheck(x);
-  if(teamFilter==='gap')return memberGap(x)>0;
-  if(teamFilter==='missing')return memberMissing(x).length>0;
-  if(teamFilter==='trial')return !!x.trial;
-  return true
- });
- teamBatchIds.clear();
- for(const m of list){
-  if(teamBatchIds.size<maxDel)teamBatchIds.add(m.id)
- }
+ // If the entire branch is in scope, preserve the active profile by default.
+ for(const x of list)if(list.length<members.length||x.id!==s.id)teamBatchIds.add(x.id);
+ if(!teamBatchIds.size)toast(trials?'当前分支没有可选的试算档':'当前筛选没有可选档案');
  render()
 }
 function confirmBatchDelete(){
  ensureArchiveV2();
- const brId=archive.activeBranchId;
- const mates=branchProfiles(brId);
- const delIds=new Set([...teamBatchIds].filter(id=>mates.some(m=>m.id===id)));
- if(!delIds.size)return toast('请先选择要删除的档案');
- if(mates.length-delIds.size<1)return toast('当前分支至少需保留 1 份档案');
- ask('批量删除 '+delIds.size+' 份档案','将删除选中的 '+delIds.size+' 份档案（当前分支保留 '+(mates.length-delIds.size)+' 份）。操作前会自动留存快照，可在「更多 → 备份与恢复」找回。',async()=>{
+ const owner=archive,brId=archive.activeBranchId,mates=branchProfiles(brId);
+ const chosen=mates.filter(x=>teamBatchIds.has(x.id));
+ const visible=new Set(filterTeamMembers(mates,teamDemand(mates,currentBranch())));
+ const hidden=chosen.filter(x=>!visible.has(x));
+ // The review is a local draft. Cross-filter selections require an explicit opt-in.
+ const delIds=new Set(chosen.filter(x=>visible.has(x)).map(x=>x.id));
+ if(!chosen.length)return toast('请先选择要删除的档案');
+ if(chosen.length>=mates.length)return toast('当前分支至少需保留 1 份档案');
+ ask('核对待删除档案','',async()=>{
   const count=delIds.size;
+  if(!count)return toast('没有勾选档案，未删除');
+  if(owner!==archive||archive.activeBranchId!==brId)return toast('档案已变化，请重新选择');
+  const switching=delIds.has(s.id);
   const ok=await commitArchive(cand=>{
-   const remain=cand.files.filter(f=>!delIds.has(f.id));
-   const branchRemain=remain.filter(f=>f.branchId===brId);
-   if(!branchRemain.length)throw Error('P9:当前分支至少需保留 1 份档案');
+   const remain=cand.files.filter(f=>f.branchId!==brId||!delIds.has(f.id));
+   const next=remain.find(f=>f.branchId===brId);
+   if(cand.activeBranchId!==brId||cand.files.length-remain.length!==count)throw Error('P9:档案已变化，请重新选择');
+   if(!next)throw Error('P9:当前分支至少需保留 1 份档案');
    cand.files=remain;
-   if(delIds.has(cand.activeProfileId)){
-    const next=branchRemain[0];
-    cand.activeProfileId=next.id;
-    cand.index=cand.files.indexOf(next)
-   }else{
-    cand.index=cand.files.findIndex(f=>f.id===cand.activeProfileId)
-   }
-  },'批量删除档案前',{go:3});
+   if(switching)cand.activeProfileId=next.id;
+   cand.index=remain.findIndex(f=>f.id===cand.activeProfileId)
+  },'批量删除档案前',{stay:true});
   if(ok){
-   teamBatchMode=false;
-   teamBatchIds.clear();
-   toast('已删除 '+count+' 份档案');
-   render()
+   if(switching){discard();planned=null}
+   teamBatchMode=false;teamFilter='all';teamBatchIds.clear();
+   toast('已删除 '+count+' 份档案');go(3)
   }
- })
+ },'确认删除');
+ const body=el('detail');
+ body.innerHTML=(hidden.length?`<strong class="batchRisk">筛选外 ${hidden.length} 份已取消勾选，默认保留。</strong>`:'')+
+  '<span class="batchReview">'+chosen.map(x=>`<label><input type="checkbox" data-review-pid="${txt(x.id)}" ${visible.has(x)?'checked':''}>
+   <span>${txt(who(x))} · Lv.${levelOf(x)}<small>${x.trial?'试算档':'正式档'} · ${txt(catalog.jobs[current(x).job].name)}${x.id===s.id?' · 当前':''}${visible.has(x)?'':' · 筛选外'}</small></span></label>`).join('')+'</span>'+
+  '<strong id="batchReviewTotal" aria-live="polite"></strong><small>仅删除这里勾选的档案。操作前自动保留快照，可在「更多 → 备份与恢复」找回。</small>';
+ const update=()=>{
+  el('batchReviewTotal').textContent='将删除 '+delIds.size+' 份，保留 '+(mates.length-delIds.size)+' 份'+(delIds.has(s.id)?'，并切换当前档案。':'。')
+ };
+ body.querySelector('.batchReview').onchange=e=>{
+  const box=e.target;
+  if(box.checked)delIds.add(box.dataset.reviewPid);else delIds.delete(box.dataset.reviewPid);
+  update()
+ };
+ update()
+}
+let teamViewBranch=null,checkpointLimit=12;
+function teamCheckpoints(cps){
+ const newest=cps.slice().reverse();
+ const sorted=[...newest.filter(cp=>cp.pinned),...newest.filter(cp=>!cp.pinned)];
+ return sorted.slice(0,checkpointLimit).map(cp=>`<div class="row" data-key-point="${cp.pinned}">
+  <div class="grow"><b>${cp.pinned?'★ ':''}${txt(cp.reason)}</b><small>${txt(cp.when)} · ${cp.profiles.length} 人</small></div>
+  <button class="text" data-cp-branch="${txt(cp.id)}" onclick="openCreateBranchModal(this.dataset.cpBranch)">另建分支</button>
+  <button class="text" data-cp-restore="${txt(cp.id)}" onclick="openRestoreCheckpoint(this.dataset.cpRestore)">恢复</button></div>`).join('')+
+  (sorted.length>checkpointLimit?`<button id="loadMoreCp" class="secondary cta" onclick="moreTeamCheckpoints()">查看更多（还有 ${sorted.length-checkpointLimit} 个）</button>`:'')||
+  '<p class="hint">确认操作或手动标记后将显示在这里</p>'
+}
+function moreTeamCheckpoints(){
+ checkpointLimit+=12;
+ el('teamCheckpoints').innerHTML=teamCheckpoints(branchCheckpoints())
 }
 function team(){
  ensureArchiveV2();
@@ -781,19 +892,19 @@ function team(){
  const spent=branchSpentSummary(br);
  const parentBr=br.parentBranchId?archive.branches.find(b=>b.id===br.parentBranchId):null;
  const cps=branchCheckpoints(br.id);
- const filtered=allMembers.filter(x=>{
-  if(teamFilter==='active')return !!x.goal;
-  if(teamFilter==='unverified')return needsSeedCheck(x);
-  if(teamFilter==='gap')return memberGap(x)>0;
-  if(teamFilter==='missing')return memberMissing(x).length>0;
-  if(teamFilter==='trial')return !!x.trial;
-  return true
- });
+ if(teamViewBranch!==br.id){
+  teamViewBranch=br.id;teamFilter='all';teamBatchMode=false;teamBatchIds.clear();checkpointLimit=12
+ }
+ const demand=teamDemand(allMembers,br);
+ if((teamFilter==='short'&&!demand.affected)||(teamFilter==='unknown'&&!demand.unresolved)||
+    (teamFilter==='covered'&&(!demand.shared||demand.affected||demand.unresolved||!demand.rows.some(r=>r.need))))teamFilter='all';
+ const filtered=filterTeamMembers(allMembers,demand);
  const runOpts=archive.runs.map(r=>'<option value="'+txt(r.id)+'" '+(r.id===run.id?'selected':'')+'>'+txt(r.name)+'</option>').join('');
  const brOpts=branches.map(b=>'<option value="'+txt(b.id)+'" '+(b.id===br.id?'selected':'')+'>'+(b.kind==='trial'?'[试算] ':'')+txt(b.name)+'</option>').join('');
  const invCard=br.inventory.mode==='shared'
   ?'<section class="card p9Inv" id="inventoryCard"><div class="line"><h2>'+(br.kind==='trial'?'试算库存副本':'分支共享库存')+'</h2><span class="badge">'+(br.kind==='trial'?'试算隔离':'共享账本')+'</span></div>'+
    '<div class="p9StockGrid">'+tiers.map((t,i)=>'<div><small>'+t+'证</small><b>'+br.inventory.stock[i]+'</b></div>').join('')+'<div><small>战象证</small><b>'+br.inventory.elephant+'</b></div></div>'+
+   teamDemandDetails(demand)+
    '<div class="grid two"><button class="secondary" id="auditStockBtn" onclick="openAuditInventory()">盘点库存</button><button class="primary" id="openTeamAllocBtn" onclick="openTeamAllocate()">全队资源分配</button></div>'+
    '<details id="ledgerDetails"><summary>已支出 '+spent.total+' 张 · 查看流水（'+br.ledger.length+'）</summary>'+
    (br.ledger.length?br.ledger.slice().reverse().slice(0,30).map(tx=>{
@@ -805,43 +916,40 @@ function team(){
    (br.kind==='official'?'<button class="secondary cta" id="enableSharedBtn" onclick="openEnableShared()">启用共享库存</button>':'')+'</section>';
  const filterBar='<div class="p9Filters" role="group" aria-label="队伍筛选">'+[
   ['all','全部 '+allMembers.length],
-  ['active','活跃路线'],
-  ['unverified','待核对'],
+  ['official','正式档'],
+  ['trial','试算档'],
   ['gap','有缺口'],
   ['missing','缺资料'],
-  ['trial','试算档']
+  ['recent','最近角色']
  ].map(([k,label])=>'<button type="button" data-tf="'+k+'" aria-pressed="'+(teamFilter===k)+'" onclick="setTeamFilter(\''+k+'\')">'+label+'</button>').join('')+'</div>';
- const hintsMap=new Map(allMembers.map(x=>[x.id,memberPlanHint(x,br)]));
- const activeCnt=allMembers.filter(x=>!!x.goal).length;
  const reviewCnt=allMembers.filter(needsSeedCheck).length;
- const shortCnt=allMembers.filter(x=>hintsMap.get(x.id).shortage>0).length;
- const summaryStrip='<div class="teamSummaryStrip" id="teamSummaryBar">'+
-  '<button type="button" class="tsPill" onclick="setTeamFilter(\'active\')">活跃路线 <b>'+activeCnt+'</b></button>'+
-  '<button type="button" class="tsPill'+(reviewCnt?' warn':'')+'" onclick="setTeamFilter(\'unverified\')">待核对 <b>'+reviewCnt+'</b></button>'+
-  '<button type="button" class="tsPill'+(shortCnt?' alert':' ok')+'" onclick="setTeamFilter(\'active\')">'+(shortCnt?'⚠ 缺证预警 <b>'+shortCnt+'</b>':'✓ 库存覆盖')+'</button>'+
- '</div>';
- const batchBar=teamBatchMode
-  ?'<div class="batchBar"><div class="line"><b>已选 '+teamBatchIds.size+' / 最多可删 '+(allMembers.length-1)+' 份</b><button type="button" class="text" onclick="toggleTeamBatchMode(false)">取消</button></div>'+
-   '<div class="p9Filters" style="margin:6px 0 0"><button type="button" id="batchSelTrials" onclick="selectBatchTrials()">全选试算档</button><button type="button" id="batchSelAll" onclick="selectBatchFiltered()">全选当前（留1份）</button><button type="button" onclick="teamBatchIds.clear();render()">清空</button></div></div>'
-  :'';
+ const summaryStrip=teamStats(allMembers,demand);
+ const hiddenCount=teamBatchIds.size-filtered.filter(x=>teamBatchIds.has(x.id)).length;
+ const batchBar=teamBatchMode?`<div class="batchBar">
+   <div class="line"><b>已选 ${teamBatchIds.size} / 最多可删 ${allMembers.length-1} 份</b><button type="button" class="text" onclick="toggleTeamBatchMode(false)">取消</button></div>
+   ${hiddenCount?`<small>筛选外 ${hiddenCount} 份，确认时默认保留。</small>`:''}
+   <div class="p9Filters"><button type="button" id="batchSelTrials" onclick="selectBatchFiltered(true)">全分支试算档</button><button type="button" id="batchSelAll" onclick="selectBatchFiltered()">选择当前列表</button><button type="button" onclick="teamBatchIds.clear();render()">清空</button></div></div>`:'';
  const memberCards=filtered.map(x=>{
-  const idx=archive.files.indexOf(x);
-  const selected=x.id===s.id;
+  const idx=archive.files.indexOf(x),selected=x.id===s.id,pinned=x.teamPinned===true;
   const checked=teamBatchMode&&teamBatchIds.has(x.id);
-  const miss=memberMissing(x);
-  const hint=hintsMap.get(x.id)||{nextHint:'',shortage:0,stockNote:''};
-  const tags=(x.trial?'<i class="p9Tag trial">试算</i>':'<i class="p9Tag official">正式</i>')+(x.demo?'<i class="p9Tag">示例</i>':'')+
-   (hint.shortage?'<i class="p9Tag warn">⚠ '+txt(hint.stockNote)+'</i>':hint.stockNote?'<i class="p9Tag ok">✓ 够证</i>':'');
-  const clickFn=teamBatchMode?'toggleBatchProfile(\''+txt(x.id)+'\')':'pick('+idx+')';
-  const statusClass=needsSeedCheck(x)?'needsReview':seedStatus(x)+(x.goal?' onRoute':'');
-  const statusExtra=(hint.nextHint?' · '+txt(hint.nextHint):'')+
-   (miss.length?' · <span class="missingInfo">'+txt(miss.join('/'))+'</span>':'');
-  return '<button class="member'+(checked?' batchChecked':'')+'" data-profile="'+idx+'" data-pid="'+txt(x.id)+'" aria-pressed="'+(teamBatchMode?checked:selected)+'" onclick="'+clickFn+'">'+
-   avatar(x.unit,true)+'<div class="memberInfo"><div class="memberName"><b>'+txt(who(x))+'</b><small class="p9Tags">'+tags+'</small></div>'+
-   '<small>Lv.'+levelOf(x)+' · '+txt(catalog.jobs[current(x).job].name)+' · 可考 '+availableExams(x)+' 次</small>'+
-   '<small class="memberStatus '+statusClass+'">'+txt(memberRouteLabel(x))+statusExtra+'</small></div>'+
-   '<span class="memberAction">'+(teamBatchMode?(checked?'✓ 已选':'点选'):(selected?'当前':x.goal?'查看路线':x.seed!=null?'查看下一步':'继续记录'))+'</span></button>'
+  const miss=memberMissing(x),hint=demand.hints.get(x.id);
+  const tags=(x.trial?'<i class="p9Tag trial">试算</i>':'<i class="p9Tag official">正式</i>')+(x.demo?'<i class="p9Tag">示例</i>':'');
+  const need=hint.stockNote?`<i class="p9Tag ${hint.conflict||hint.unknown?'warn':'ok'}">${txt(hint.stockNote)}</i>`:'';
+  const clickFn=teamBatchMode?'toggleBatchProfile(this.dataset.pid)':'pick('+idx+')';
+  const statusClass=needsSeedCheck(x)?'needsReview':seedStatus(x)+(activeTeamGoal(x)?' onRoute':'');
+  const route=x.goal?seedSource(x)+' · '+(x.goal.training?memberGoalLabel(x):x.goal.manual?'手动路线':x.goal.outfit?'配装路线':goalNames[x.goal.kind]):memberRouteLabel(x);
+  const statusExtra=miss.length?' · <span class="missingInfo">'+txt(miss.join('/'))+'</span>':'';
+  const next=hint.nextHint?`<small class="teamNext"><span>${txt(hint.nextHint)}</span>${need}</small>`:'';
+  const pin=teamBatchMode||allMembers.length<2?'':`<button type="button" class="teamPin" data-pin-profile="${txt(x.id)}" aria-pressed="${pinned}" aria-label="${pinned?'取消置顶':'置顶'}${txt(who(x))}" onclick="toggleMemberPin(this.dataset.pinProfile)">${pinned?'★':'☆'}</button>`;
+  return `<div class="teamEntry">
+   <button class="member${checked?' batchChecked':''}" data-profile="${idx}" data-pid="${txt(x.id)}" aria-pressed="${teamBatchMode?checked:selected}" onclick="${clickFn}">
+    ${avatar(x.unit,true)}<div class="memberInfo"><div class="memberName"><b>${txt(who(x))}</b><small class="p9Tags">${tags}</small></div>
+    <small>Lv.${levelOf(x)} · ${txt(catalog.jobs[current(x).job].name)} · 可考 ${availableExams(x)} 次</small>
+    <small class="memberStatus ${statusClass}">${txt(route)}${statusExtra}</small>${next}</div>
+    <span class="memberAction">${teamBatchMode?(checked?'✓ 已选':'点选'):(selected?'当前':'›')}</span>
+   </button>${pin}</div>`
  }).join('')||'<p class="hint" style="grid-column:1/-1;text-align:center">'+(teamFilter==='unverified'?'没有需要核对的种子':'当前筛选下没有档案')+'</p>';
+ const promote=!teamBatchMode&&canKeepTrial()?'<button type="button" class="secondary cta" id="teamKeepTrial" onclick="openCloneProfile(true)">当前试算已验证 · 另存正式档 ›</button>':'';
  return '<section class="card p9Bar"><details id="branchTools" '+(br.kind==='trial'?'open':'')+'><summary>'+txt(run.name)+' · '+txt(br.name)+'　'+(br.kind==='trial'?'试算':'正式')+' ▾</summary>'+
   (br.kind==='trial'?'<div class="note">当前为试算分支，所有消耗均独立计算，不影响正式分支库存。<button class="text" id="promoteTrialBtn" onclick="openPromoteTrialBranch()">转为正式执行 ›</button></div>':'')+
   '<div class="grid two"><label>当前周目<select id="runSelect" onchange="switchRun(this.value)">'+runOpts+'</select></label>'+
@@ -850,9 +958,10 @@ function team(){
   '<div class="grid two" style="margin-top:8px"><button class="secondary" id="newRunBtn" onclick="openNewRun()">＋ 新周目</button><button class="secondary" id="newBranchBtn" onclick="openCreateBranchModal()">＋ 另建分支</button></div></details></section>'+
   invCard+
   '<section class="card team"><div class="line"><h2>我的队伍 <small>'+allMembers.length+' 份档案</small></h2><div style="display:flex;gap:8px;align-items:center">'+(allMembers.length>1?'<button class="text" id="batchDeleteToggle" onclick="toggleTeamBatchMode()">'+(teamBatchMode?'完成':'批量删除')+'</button>':'')+'<button class="text" onclick="create()">＋ 新建</button></div></div>'+
-  summaryStrip+filterBar+batchBar+
+  summaryStrip+filterBar+batchBar+promote+
+  (teamFilter==='unknown'&&demand.affected?'<p class="hint seedTip">仅显示证书用量待核实的分阶段路线。</p>':'')+
   (teamFilter==='unverified'&&reviewCnt&&!teamBatchMode?'<p class="hint seedTip">选中档案后去首页对照涨点。每次在游戏中升级，涨点一致再确认，连续两级即可验证。</p>':'')+
-  (!teamBatchMode&&allMembers.length>1?'<small class="holdTip">轻点切换，长按可删除指定档案</small>':'')+
+  (!teamBatchMode&&allMembers.length>1?'<small class="holdTip">轻点切换，星标置顶，长按可删除</small>':'')+
   '<div class="grid squad">'+memberCards+'</div>'+
   (teamBatchMode
    ?'<button class="primary cta" id="batchDeleteConfirm" '+(teamBatchIds.size?'':'disabled')+' onclick="confirmBatchDelete()">删除已选（'+teamBatchIds.size+' 份）</button>'
@@ -860,8 +969,6 @@ function team(){
   '</section>'+
   '<section class="card" id="checkpointsCard"><div class="line"><h2>检查点与回溯 <small>'+cps.length+' 个</small></h2><button class="text" id="pinCpBtn" onclick="openPinCheckpoint()">＋ 标记关键节点</button></div>'+
   '<p class="hint">已确认操作自动留档（每分支保留最多 '+MAX_AUTO_CHECKPOINTS+' 个普通自动点，关键标记和分支来源长期保留），可随时另建分支或整队恢复。</p>'+
-  (cps.length?cps.slice().reverse().slice(0,25).map(cp=>'<div class="row"><div class="grow"><b>'+(cp.pinned?'★ ':'')+txt(cp.reason)+'</b><small>'+txt(cp.when)+' · '+cp.profiles.length+' 人</small></div>'+
-   '<button class="text" data-cp-branch="'+txt(cp.id)+'" onclick="openCreateBranchModal(this.dataset.cpBranch)">另建分支</button>'+
-   '<button class="text" data-cp-restore="'+txt(cp.id)+'" onclick="openRestoreCheckpoint(this.dataset.cpRestore)">恢复</button></div>').join(''):'<p class="hint">确认操作或手动标记后将显示在这里</p>')+
+  '<div id="teamCheckpoints">'+teamCheckpoints(cps)+'</div>'+
   '</section><button class="text cta" onclick="go(5)">备份与恢复　›</button>'
 }

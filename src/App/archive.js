@@ -440,13 +440,18 @@ function validateArchive(raw,external=false,detached=false){
  a.schemaVersion=ARCHIVE_VERSION;
  return a
 }
+// The optional first-run tour uses real calculations and validation but never writes player saves.
+function writeArchive(payload,reason){
+ return exampleOpen?Promise.resolve():rpc('save',{archive:payload,reason})
+}
 function save(reason='进度更新'){
  for(const x of archive.files)x.unitKey=catalog.units[x.unit].portrait;
  const data=validateArchive(archive);
  archive=data;s=archive.files[archive.index];
  // Snapshot the compact payload now, even if a prior asynchronous write is pending.
+ if(exampleOpen)return Promise.resolve();
  const payload=clone(archivePayload(data));
- writing=writing.catch(()=>{}).then(()=>rpc('save',{archive:payload,reason}));
+ writing=writing.catch(()=>{}).then(()=>writeArchive(payload,reason));
  writing.catch(()=>toast('保存失败，请先导出备份再重试'));
  return writing
 }
@@ -521,6 +526,7 @@ function exportPlanButton(){
  return '<button class="text cta" type="button" id="exportPlanText" onclick="exportReport(false,this)">导出本档记录与规划 · TXT</button>'
 }
 async function pickBackup(op){
+ if(exampleOpen)return toast('请先退出示例，再导入或导出队伍');
  if(pickingFile||restoreBusy||savingAction)return;
  const origin=el('importFile'),owner=archive;
  const buttons=backupButtons();
@@ -559,6 +565,7 @@ async function showHistory(){
  }
 }
 async function reviewImport(text,external,append=false){
+ if(exampleOpen)return toast('请先退出示例，再恢复档案');
  const original=archive;
  let target,incoming;
  try{
@@ -589,7 +596,8 @@ async function boot(){
   const raw=data.archive==null?{index:0,files:[fresh(true)]}:JSON.parse(data.archive);
   const migrate=raw.schemaVersion!==STORAGE_VERSION;
   archive=validateArchive(raw,false,true);s=archive.files[archive.index];rememberUnit();
-  if(migrate)await save('旧版迁移前');
+  if(data.archive==null)welcomeId=s.id;
+   else if(migrate)await save('旧版迁移前');
   render()
  }catch(err){
   el('sub').textContent='无法打开档案，原数据已保留';

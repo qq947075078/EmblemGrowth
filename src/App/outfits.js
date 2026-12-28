@@ -329,7 +329,7 @@ async function saveKit(){
  try{
   const p=readKit();await rpc('outfits',p);
   if(id!==activeId||savingAction)return;
-  if(await commitAction(kitState(p),'保存可用清单前',false)){go(7);toast('已保存清单与规划条件')}
+  if(await commitAction(kitState(p),'保存可用清单前',false)){go(typeof wsTakeKitReturn==='function'&&wsTakeKitReturn()?12:7);toast('已保存清单与规划条件')}
  }catch(e){if(id===activeId)kitError(e.message)}
 }
 async function rankKit(scroll){

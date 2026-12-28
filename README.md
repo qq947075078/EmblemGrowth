@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 本地种子反解、手动与自动规划、全队培养与可选 AI 规划**
 *Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
-[![Version](https://img.shields.io/badge/Version-v1.25.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.26.0-166653?style=flat-square)](#)
 [![Code License: MIT](https://img.shields.io/badge/Code%20License-MIT-166653?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
@@ -35,6 +35,16 @@
 | --- | --- |
 | [EmblemGrowth-1.23.1-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-universal.apk) | **推荐离线版**。无需联网，可在手机上计算成长和培养路线。 |
 | [EmblemGrowth-1.23.1-ai-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-ai-universal.apk) | **可选 AI 版**。支持用自然语言规划和追问，需自行配置兼容服务，发送请求可能产生费用。 |
+
+## v1.26.0 · P44–P50 日常操作与路线决策（本地版）
+
+- 第一次打开可直接建档、选截图、输入种子或恢复备份。体验示例时，点顶部「退出示例」即可回到开始页，示例进度不写入队伍。
+- 首页把考试跳点、用于升级的职业和预计涨点分开。实机与计划不一致时，点确认旁的「进度不符」或「涨点不符」。漏记多级请先确认游戏停在观察前还是观察后。
+- 「记录」页分别接收升级截图和状态图。连续记录较多时每批显示 12 条。手填保存失败保留点选内容。
+- 「培养工作台」按目标选方案。路线对比显示重点属性、考试和换职差异。无限制试算保留职业条件，每级最多检查 1024 个位置。
+- 队伍按证书种类汇总共享缺口。支持置顶、试算另存正式档、跨筛选删除核对与查看更早的检查点。
+
+详见 [P44–P50 开发与验收](docs/开发与验收_P44-P50.md)。上面的公开下载链接仍指向已发布版本。
 
 ## v1.25.0 · P43 成长规划配装页（本地版）
 
@@ -340,6 +350,7 @@ node tools/ocr-ns2-check.cjs --preset 0
 ./tools/android.ps1 -WithAI       # 可选 AI 通用包
 ./tools/android.ps1 -Abi arm64    # 离线手机专包
 ./tools/android.ps1 -Abi x64      # 离线模拟器专包
+./tools/android.ps1 -InProcessLinker # 受限环境出现 MSB4216 时可用，支持与 -WithAI 组合
 ```
 
 ## 📜 致谢、许可与免责声明

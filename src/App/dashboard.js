@@ -145,11 +145,47 @@ function togglePlanTools(){
  tools.hidden=!tools.hidden;
  el('morePlan').setAttribute('aria-expanded',String(!tools.hidden));
 }
+// Only a completely empty installation starts here. The sample is kept in memory
+// until it is explicitly used, and never added alongside the first real profile.
+let welcomeId=null,exampleOpen=false,starterSnapshot=null;
+function usingStarter(){
+ return welcomeId===s.id&&s.demo&&s.seed==null&&!s.solved&&archive.files.length===1
+}
+function showExample(on){
+ if(busy||savingAction||restoreBusy||pickingFile){toast('请等待当前操作完成');return false}
+ if(on){
+  if(!usingStarter()||exampleOpen)return false;
+  starterSnapshot=clone(archive);exampleOpen=true
+ }else{
+  if(!exampleOpen||!starterSnapshot)return false;
+  archive=starterSnapshot;s=archive.files[archive.index];starterSnapshot=null;exampleOpen=false;
+  discard();teamFilter='all';teamBatchMode=false;teamBatchIds.clear();
+  freeCheckpoint=null;freeSession=null;tlSession=null;wsState=null;manualDraft=null;lastPlanView=null;
+  justAdoptedSeed=null;planned=null;el('toast').hidden=true
+ }
+ go(4);return true
+}
+function welcomeHome(){
+ return '<section class="card focus welcome" id="welcomeHome"><div id="next">'+
+  '<span class="eyebrow">开始培养</span><h2>从哪里开始？</h2><p>先选角色和等级，再记录每次升级的涨点。</p>'+
+  '<button id="nextButton" class="primary cta" onclick="setup(true,\'startRecord\')">建立我的档案</button>'+
+  '<div class="grid two"><button class="secondary" id="startPictures" onclick="setup(true,\'startPictures\')">用升级截图建档</button>'+
+  '<button class="secondary" id="startSeed" onclick="setup(true,\'startSeed\')">已有种子</button></div>'+
+  '<button class="text" id="importFile" onclick="importFile()">从备份恢复队伍 ›</button></div></section>'+
+  '<section class="card welcomeDemo"><div><h3>想先试一次？</h3><small>用 6 条示例记录体验反解和规划。</small></div>'+
+  '<button id="tryExample" class="secondary" onclick="showExample(true)">体验示例</button></section>'
+}
 let navBuilt=false;
 function drawDashboard(){
+ if(tab!==7&&typeof wsForgetKitReturn==='function')wsForgetKitReturn();
  if(aiBusy?.request)aiCancel(true);
  if(aiThread&&aiThread.owner!==archive)aiThread=null;
  document.body.dataset.page=tab;
+ const welcome=tab===4&&usingStarter()&&!exampleOpen;
+ document.body.classList.toggle('welcomeScreen',welcome);
+ el('backStart').hidden=!exampleOpen;
+ el('switchProfile').hidden=exampleOpen||welcome;
+ if(welcome){el('switchProfile').hidden=true;el('title').textContent='纹章助手';el('sub').textContent='记录升级 · 规划成长 · 管理队伍'}
  const navEl=el('nav');
  if(!navBuilt||navEl.children.length!==navigation.length){
   navEl.innerHTML=navigation.map(([i,title,d])=>
@@ -174,10 +210,10 @@ function drawDashboard(){
   tool(6,'条件凹点','指定必涨属性')+tool(7,'配装','职业、名声与考试')+tool(8,'培养','设定毕业面板')+
   '<button type="button" class="hubChip" id="openAtlas" onclick="openAtlas()"><b>职业图鉴</b><span id="atlasBadge">解锁任务 '+atlasLog(s).length+' / '+catalog.quests.length+'</span></button></div>'+
   (ready?'<h3>进阶规划</h3><div class="hubStrip">'+tool(12,'培养工作台','引导与方案对比','openWizard')+tool(11,'分阶段','未来名声与补给','openTimeline')+tool(10,'无限制','忽略预算，仅供试算','openFree')+(prefs.aiAvailable?tool(13,'AI 规划','用一句话定目标'):'')+'</div>':'<small>确定种子后可用进阶规划。</small>')+'</section>':'';
- const syncEntry=(tab===2||tab===4)&&s.seed!=null&&lv()<99?'<button class="text cta syncLink" id="openProgressSync" onclick="openProgressSync()">漏记升级或考试？找回当前进度 ›</button>':'';
+ const syncEntry=tab===2&&s.seed!=null&&lv()<99?'<button class="text cta syncLink" id="openProgressSync" onclick="openProgressSync()">漏记升级或考试？找回当前进度 ›</button>':'';
  const adoptJump=tab===2&&typeof justAdoptedSeed!=='undefined'&&justAdoptedSeed===s.id&&s.seed!=null&&lv()<99
   ?'<div class="card adoptBanner" id="justAdoptedBanner"><div class="line"><div class="grow"><b>✓ 唯一种子已锁定</b><small>推荐使用培养工作台一键配置方向并预览毕业雷达图</small></div><button type="button" class="primary" id="goWorkshopAfterAdopt" onclick="justAdoptedSeed=null;go(12)">去工作台 ›</button></div></div>':'';
- el('app').innerHTML=subnav+hubStrip+adoptJump+(tab===2?prefs.aiAvailable?'<div class="aiShortcuts">'+aiEntry()+syncEntry+'</div>':syncEntry:'')+[record,search,plan,team,home,()=>settingsPanel()+aiEntry()+backupPanel()+about(),goals,outfits,training,manualWorkbench,freePage,timelinePage,workshopPage,aiPage][tab]()+(tab===4?syncEntry:'');
+ el('app').innerHTML=subnav+hubStrip+adoptJump+(tab===2?prefs.aiAvailable?'<div class="aiShortcuts">'+aiEntry()+syncEntry+'</div>':syncEntry:'')+[record,search,plan,team,home,()=>settingsPanel()+aiEntry()+backupPanel()+about(),goals,outfits,training,manualWorkbench,freePage,timelinePage,workshopPage,aiPage][tab]();
  setScreen(isLive());
  if(tab===13&&prefs.aiAvailable)aiInit();
  if(tab===9&&s.seed!=null&&lv()<99)runManualSim();
@@ -216,6 +252,7 @@ function onboardStepperHtml(){
   }).join('')+'</div></div>';
 }
 function home(){
+ if(usingStarter()&&!exampleOpen)return welcomeHome();
  const n=s.rows.length,h=s.solved,full=h?.complete,ready=s.seed!=null,problem=ready?null:issues()[0];
  let heading='',note='',label='',dest=0;
  if(ready&&lv()>=99){
@@ -236,19 +273,58 @@ function home(){
   heading='记录 Lv.'+lv()+' → '+(lv()+1);note='已记录 '+n+' 次，建议连续观察 5–6 次。期间保持配置不变，不参加考试。';label='记录本次升级'
  }
  const action=label?'<button id="nextButton" class="primary cta" onclick="'+(full&&h.total===1&&!ready&&!problem?'choosePosition(0)':label==='档案设置'?'setup()':'go('+dest+')')+'">'+label+'　→</button>':'';
- return '<section class="card focus"><div class="line"><span class="eyebrow">◆　下一步</span>'+(ready?seedBadge(true):'<span class="badge">'+(s.demo?'示例档案':'观测中')+'</span>')+'</div><div id="next" aria-live="polite"><h2>'+heading+'</h2><p>'+note+'</p>'+action+'</div>'+
+ return '<section class="card focus"><div class="line"><span class="eyebrow">◆　下一步</span>'+(ready?seedBadge(true)+undoButton():'<span class="badge">'+(s.demo?'示例档案':'观测中')+'</span>')+'</div><div id="next" aria-live="polite"><h2>'+heading+'</h2><p>'+note+'</p>'+action+'</div>'+
  (ready?counts():'')+'</section>'+
- (!ready?onboardStepperHtml()+'<details class="card" id="startGuide" '+(!s.demo&&!n?'open':'')+'><summary>第一次使用 · 从记录到升级</summary><p>① 核对当前职业、坐骑和起始等级。连续记录 5–6 次升级，期间不要换职或考试。</p><p>② 反解种子，按实际读档位置确认。已有种子可直接填写。</p><p>③ 先用固定职业规划，按首页提示操作，核对实机涨点后再确认。</p><button class="text" onclick="go(1)">已有种子，前往填写 ›</button></details>':'')+ratesGrid()+
- (ready?'<div class="dock" id="dock">'+undoButton()+'</div><div class="grid two homeQuickRow"><button class="secondary" onclick="go('+(s.goal?.manual?9:s.goal?.training?8:s.goal?6:2)+')">'+(s.goal?.manual?'查看手动路线':s.goal?.training?'查看培养路线':s.goal?'查看条件路线':'自动规划')+'</button><button class="secondary" onclick="go(9)">原始推演表</button></div>'+(lv()<99?'<button class="secondary cta homeWorkshopBtn" id="homeOpenWorkshop" onclick="go(12)">🧭 智能培养工作台 · 向导与多方案对比 ›</button>':''):s.demo?'<button class="secondary cta" onclick="create()">＋ 建立我的档案</button>':'<button class="secondary cta" onclick="go(1)">已有种子或提前反解</button>')
+ (!ready?onboardStepperHtml()+'<details class="card" id="startGuide" '+(!s.demo&&!n?'open':'')+'><summary>第一次使用 · 从记录到升级</summary><p>① 核对当前职业、坐骑和起始等级。连续记录 5–6 次升级，期间不要换职或考试。</p><p>② 反解种子，按实际读档位置确认。已有种子可直接填写。</p><p>③ 先用固定职业规划，按首页提示操作，核对实机涨点后再确认。</p><button class="text" onclick="go(1)">已有种子，前往填写 ›</button></details>':'')+(ready?dailyLinks():'')+ratesGrid()+
+ (ready?'':s.demo?'<button class="secondary cta" onclick="create()">＋ 建立我的档案</button>':'<button class="secondary cta" onclick="go(1)">已有种子或提前反解</button>')
 }
 function undoButton(){return s.done.length?'<button class="secondary" id="undoAction" onclick="undo()">撤回上一步</button>':''}
+function dailyLinks(){
+ const target=s.goal?.manual?9:s.goal?.training?8:s.goal?6:2;
+ const caption=s.goal?.manual?'手动路线':s.goal?.training?'培养路线':s.goal?.outfit?'配装路线':s.goal?'条件路线':'自动规划';
+ return '<div class="dock" id="dock"></div><section class="card homePaths">'+
+  (lv()<99?'<button class="homeWorkshopBtn" id="homeOpenWorkshop" onclick="go(12)"><b>培养工作台</b><span>规划与方案对比 ›</span></button>':'')+
+  '<div class="homeQuickRow"><button onclick="go('+target+')">'+caption+'</button><button onclick="go(9)">原始推演表</button>'+
+  (lv()<99?'<button id="openProgressSync" onclick="openProgressSync()">找回进度</button>':'')+'</div></section>'
+}
+function dailyCorrection(){
+ if(savingAction||restoreBusy||busy||s.seed==null||lv()>=99)return;
+ const level=lv(),locked=!!s.goal;
+ openP9Modal('实际进度不一致','<div id="dailyCorrection"><p>助手记录在 Lv.'+level+'。选择游戏中实际发生的情况。</p>'+
+  (locked?'<p class="note">正在执行锁定路线。可用独立试算档找回进度，原路线保持不变。</p>':
+  '<button class="secondary" id="fixOne">只升了一级，涨点不同<small>核对 Lv.'+level+' → '+(level+1)+'，最多回查 8 次漏考</small></button>')+
+  '<button class="secondary" id="fixMany">'+(locked?'用试算档找回进度':'漏记升级、换职或考试')+'<small>从游戏当前等级开始观察，保留原档案</small></button>'+
+  (s.done.length?'<button class="text" id="fixReview">查看上一次操作与撤回选项 ›</button>':'')+
+  '<small>如刚才考试已取得新职业，请在配装中核实资格。不要重复扣证。</small></div>');
+ if(!locked)el('fixOne').onclick=()=>{closeP9Modal();openFix()};
+ el('fixMany').onclick=()=>{closeP9Modal();openProgressSync()};
+ if(el('fixReview'))el('fixReview').onclick=()=>{
+  const a=s.done[s.done.length-1];
+  openP9Modal('核对上一步','<p>上次操作为'+(a.exam?'考试':'升级')+'。如果在助手中误点了确认，可撤回上一步。共享证书仍需通过账本校验。</p><button class="secondary cta" id="fixUndo">撤回上一步</button>');
+  el('fixUndo').onclick=()=>{closeP9Modal();undo()}
+ }
+}
+function nextLevelHint(report){
+ const steps=report.route.steps,at=steps.findIndex(step=>!step.exam);
+ if(at<1)return '';
+ const up=steps[at],cfg=report.pool?.[up.choiceIndex||0]||(up.alternate&&s.spare?effectiveMount(s.spare,s.unit,s.kit):current(s));
+ return '<div class="afterExam"><b>'+(at>1?'共跳 '+at+' 次后':'跳点后')+' · 用'+txt(description(cfg))+'升到 Lv.'+(lv()+1)+'</b><div>预计 '+gainHtml(up.gains)+'</div></div>'
+}
+function finishDailyStep(step){
+ const button=el('nextButton');
+ if(!button||!step)return;
+ button.insertAdjacentHTML('beforebegin','<button id="homeMismatch" class="secondary" onclick="dailyCorrection()">'+(step.exam?'进度不符':'涨点不符')+'</button>');
+ if(s.goal&&step.exam)el('next').insertAdjacentHTML('beforeend','<small class="skipNotice">考试跳点 · 可自选符合条件的报考职业，不自动登记新资格。</small>')
+}
 async function nextAction(){
  const id=activeId,profile=s,invRev=sharedInventoryRev(s);
  try{
   if(s.goal){
    await nextGoal(id,profile);
-   if(id===activeId&&s===profile&&planned?.steps?.[0]&&el('nextButton'))
+   if(id===activeId&&s===profile&&planned?.steps?.[0]&&el('nextButton')){
     el('next').insertAdjacentHTML('beforeend',stepEffect(planned.steps[0],planned.afterFirst));
+    finishDailyStep(planned.steps[0])
+   }
    return
   }
   const report=await rpc('plan',buildPlanRpc(s,{levels:Math.min(s.levels,99-lv()),tickets:s.tickets,weights:s.weights,limits:effectiveLimits(s),spare:s.spare,swaps:s.swaps||0}));
@@ -256,9 +332,9 @@ async function nextAction(){
   const a=report.route.steps[0];
   const nextCfg=report.pool?(report.pool[a.choiceIndex||0]||current(s)):(a.alternate?effectiveMount(s.spare,s.unit,s.kit):current(s));
   const switched=report.pool?(a.choiceIndex||0)>0:!!a.alternate;
-  const title=a.exam?'第 '+(exams(s)+1)+' 次资格考试':(switched?'切换至 '+description(nextCfg)+' · ':'')+'升级到 Lv.'+(lv()+1);
-  const note=a.exam?txt('通过门槛 '+a.pass+'% · 无论结果如何，都消耗一次考试机会。'):gainHtml(a.gains);
-  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+note+'</p>'+stepEffect(a,nextCfg);
+  const title=a.exam?'考试跳点 · 第 '+(exams(s)+1)+' 次':(switched?'切换至 '+description(nextCfg)+' · ':'')+'升级到 Lv.'+(lv()+1);
+  const note=a.exam?'自选可报考的职业，考后保持当前配装。通过门槛 '+a.pass+'%，无论成败都计一次，不自动登记资格。':gainHtml(a.gains);
+  el('next').innerHTML='<h2>'+txt(title)+'</h2><p>'+(report.limited?'近似推荐 · ':'')+note+'</p>'+stepEffect(a,nextCfg)+(a.exam?nextLevelHint(report):'');
   planned=report.route;planned.invRev=invRev;planned.pool=report.pool||null;planned.afterFirst=report.afterFirst||null;
   const blocked=planRestriction(planned);
   if(blocked){
@@ -266,7 +342,8 @@ async function nextAction(){
    el('dock').insertAdjacentHTML('beforeend','<button class="primary" onclick="go(7)">核对配装</button>');
    return
   }
-  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>')
+  el('dock').insertAdjacentHTML('beforeend','<button id="nextButton" class="primary" onclick="advance()">'+(a.exam?'确认已考试':'涨点一致，确认升级')+'</button>');
+  finishDailyStep(a)
  }catch(e){
   if(id===activeId){setScreen(false);el('next').innerHTML='<h2>请检查规划条件</h2><p>'+txt(e.message)+'</p>'}
  }

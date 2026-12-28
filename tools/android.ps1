@@ -1,7 +1,7 @@
 ﻿param(
     [string]$AndroidSdk='', [string]$JavaSdk=$env:JAVA_HOME, [string]$LocalFeed='',
     [ValidateSet('universal','arm64','x64')][string]$Abi='universal',
-    [switch]$WithAI
+    [switch]$WithAI, [switch]$InProcessLinker
 )
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/environment.ps1"
@@ -15,6 +15,10 @@ try {
     }
     $options=@('-c','Release','-t:SignAndroidPackage','-p:UseSharedCompilation=false','-p:AndroidUseAapt2Daemon=false')
     $options+="-p:WithAI=$($WithAI.IsPresent)"
+    # For restricted shells where MSBuild's task host cannot start (MSB4216).
+    if($InProcessLinker){
+        $options+=@('-m:1','-p:BuildInParallel=false',"-p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot/InProcessLinker.targets")
+    }
     if($Abi -ne 'universal'){ $options+="-p:TargetAbi=$Abi" }
     if($LocalFeed){$feedArgs=@("-p:RestoreSources=$LocalFeed")}
     if(!$AndroidSdk) {

@@ -14,12 +14,10 @@ const wsBuildPresets=[
 ];
 
 const wsGoalKinds=[
- {id:'weighted',name:'智能加权规划',desc:'综合职业切换与考试预算求最高分'},
- {id:'staged',name:'分阶段长线规划',desc:'含未来篇章、名声、补给与新职业节点'},
- {id:'target',name:'指定属性达标',desc:'设定毕业面板目标与必达硬条件'},
- {id:'unlimited',name:'∞ 无限制极限试算',desc:'不限证书探索理论极限与帕累托路线'},
- {id:'condition',name:'条件凹点',desc:'单级/分段指定必涨属性与最低涨项'},
- {id:'manual',name:'手动逐级推演',desc:'查看原始逐级表并手动插考换职'}
+ {id:'weighted',name:'优先涨重点属性',desc:'按权重比较换职、考证与升级跳点。'},
+ {id:'target',name:'达到指定数值',desc:'填写毕业目标，可指定必须达标的属性。'},
+ {id:'staged',name:'分阶段培养',desc:'安排未来的篇章、名声、补给和解锁。'},
+ {id:'unlimited',name:'无限制试算',desc:'不限考试次数和库存，保留职业条件。仅读取档案。'}
 ];
 
 const wsWizardSteps=[
@@ -35,6 +33,7 @@ function wsInit(){
  const hasTimeline=!!(s.timeline?.points?.length);
  const defaultEnd=s.timeline?.end>lv()?s.timeline.end:Math.min(99,lv()+Math.min(maxLv,hasTimeline?20:Math.max(5,s.levels||5)));
  if(!wsState||wsState.profileId!==s.id||wsState.seed!==s.seed||wsState.startLevel!==lv()){
+  wsOriginalDraft=null;
   wsState={
    profileId:s.id,
    seed:s.seed,
@@ -42,7 +41,7 @@ function wsInit(){
    advanced:false,
    step:0,
    goalKind:hasTimeline&&k.stage?'staged':'weighted',
-   preset:'auto',
+   preset:'custom',
    endLevel:defaultEnd,
    tickets:s.tickets,
    unlimited:!!s.timeline?.unlimited,
@@ -67,7 +66,6 @@ function wsInit(){
  if(wsState.result&&wsState.context!==wsRouteContext())invalidateWorkshop();
  const limitEnd=Math.min(99,Math.max(lv()+1,wsState.endLevel));
  wsState.endLevel=lv()<99?limitEnd:99;
- wsState.points=(wsState.points||[]).filter(m=>m.level>lv()&&m.level<wsState.endLevel);
  return wsState;
 }
 
@@ -80,8 +78,41 @@ function invalidateWorkshop(){
  if(el('wsStatus'))el('wsStatus').textContent='';
 }
 
+// Harvest the current editor before rebuilding it. Drafts never write to the archive.
+function wsDraftInput(event){
+ invalidateWorkshop();
+ if(/^wsW\d$/.test(event.target.id)){
+  wsState.preset='custom';
+  for(const b of document.querySelectorAll('#wsForm [data-ws-preset]'))b.setAttribute('aria-pressed','false')
+ }
+ try{wsReadForm()}catch{ /* Partial numbers are normal while typing. Validate on navigation. */ }
+}
+function wsBeforeChange(){
+ if(wsState?.running){toast('请等待计算完成或取消本次计算');return null}
+ try{return wsReadForm()}catch(e){toast(e.message);return null}
+}
+function wsEditKit(){
+ const w=wsBeforeChange();if(!w)return;
+ if(s.goal)return toast('请先完成或结束当前路线，再修改配装');
+ w.editingKit={profileId:s.id,seed:s.seed,level:lv(),tickets:s.tickets,weights:s.weights.slice()};
+ go(7)
+}
+function wsForgetKitReturn(){
+ if(wsState)delete wsState.editingKit
+}
+function wsTakeKitReturn(){
+ const w=wsState,ctx=w?.editingKit;
+ wsForgetKitReturn();
+ if(!ctx||ctx.profileId!==s.id||ctx.seed!==s.seed||ctx.level!==lv())return false;
+ // Untouched defaults follow newly saved kit data. Keep explicit overrides.
+ if(w.tickets===ctx.tickets)w.tickets=s.tickets;
+ if(w.weights.every((n,i)=>n===ctx.weights[i]))w.weights=s.weights.slice();
+ invalidateWorkshop();
+ return true
+}
+
 function setWsMode(adv){
- const w=wsInit();
+ const w=wsBeforeChange();if(!w)return;
  w.advanced=!!adv;
  render();
 }
@@ -95,16 +126,17 @@ function setWsStep(idx){
 }
 
 function setWsGoal(kind){
- const w=wsInit();
+ const w=wsBeforeChange();if(!w)return;
  if(kind==='condition'){go(6);return}
  if(kind==='manual'){go(9);return}
+ if(kind===w.goalKind)return;
  w.goalKind=kind;
- w.result=null;
+ invalidateWorkshop();
  render();
 }
 
 function applyWsPreset(id){
- const w=wsInit();
+ const w=wsBeforeChange();if(!w)return;
  w.preset=id;
  const p=wsBuildPresets.find(x=>x.id===id);
  if(p?.weights){
@@ -118,7 +150,7 @@ function applyWsPreset(id){
   w.weights=w.weights.map((v,i)=>s.limits.stats[i]>=s.limits.caps[i]?0:v);
   if(!w.weights.some(Boolean))w.weights=wsBuildPresets[4].weights.slice();
  }
- w.result=null;
+ invalidateWorkshop();
  render();
 }
 
@@ -159,20 +191,19 @@ function wsReadForm(){
 }
 
 function addWsPoint(){
- const w=wsInit();
- try{wsReadForm()}catch{}
+ const w=wsBeforeChange();if(!w)return;
  const last=w.points.at(-1)||{level:lv(),stage:Math.max(1,draftKit().stage||1),fame:draftKit().fame||0};
  if(w.points.length>=12||last.level+1>=w.endLevel)return toast('最多 12 个节点，且节点等级须低于目标等级');
  w.points.push({level:Math.min(last.level+5,w.endLevel-1),stage:Math.max(1,last.stage),fame:last.fame,jobs:[],supply:[0,0,0,0,0]});
- w.result=null;
+ invalidateWorkshop();
  render();
 }
 
 function removeWsPoint(i){
  const w=wsInit();
- try{wsReadForm()}catch{}
+ if(w.running)return;
  w.points.splice(i,1);
- w.result=null;
+ invalidateWorkshop();
  render();
 }
 
@@ -242,7 +273,7 @@ function renderGraduationViz(data){
  if(data.compareSeries)series.push(data.compareSeries);
  const totalPts=total(data.totalGains);
  const netGain=data.baselineScore!=null?data.score-data.baselineScore:null;
- const roi=data.exams>0&&netGain!=null?(netGain/data.exams).toFixed(1):null;
+ const baseLabel=data.baselineLabel||'当前配置直接升级';
  const capHits=data.caps?names.filter((_,i)=>hasPanel&&endVals[i]>=data.caps[i]):[];
  const gaps=data.targets?names.map((n,i)=>{
   const t=data.targets[i]||0;
@@ -267,12 +298,16 @@ function renderGraduationViz(data){
   '<div class="vizKpiGrid">'+
    '<div class="vizKpi"><small>总涨点</small><b>+'+totalPts+'</b></div>'+
    '<div class="vizKpi"><small>加权得分</small><b>'+data.score+'</b></div>'+
-   '<div class="vizKpi"><small>考试 / 换装</small><b>'+data.exams+' / '+data.changes+'</b></div>'+
-   '<div class="vizKpi"><small>'+(roi!=null?'单考净增分':'状态')+'</small><b>'+(roi!=null?'+'+roi:(data.limited?'近似':'精确'))+'</b></div>'+
+   '<div class="vizKpi"><small>考试 / 换职</small><b>'+data.exams+' / '+data.changes+'</b></div>'+
+   '<div class="vizKpi"><small>'+(netGain!=null?'较基准得分':'搜索范围')+'</small><b>'+(netGain!=null?wsSigned(netGain):data.limited?'近似':'候选内')+'</b></div>'+
   '</div>'+
+  (netGain!=null?'<p class="wsBaseline">基准为'+baseLabel+'（'+data.baselineScore+' 分）。加权得分是各项涨点乘对应权重后相加。'+(data.limited?'本次为近似搜索。':'')+'</p>':'')+
+  (data.free?'<p class="wsBaseline">每级最多检索 1024 个位置，按当级收益选择，不保证全程最优。</p>':'')+
   (capHits.length?'<div class="vizAlert capAlert">★ 预计封顶属性：'+txt(capHits.join('、'))+'（溢出涨点已自动裁剪）</div>':'')+
   (gaps.length?'<div class="vizAlert '+(totalGap?'gapAlert':'okAlert')+'">'+(totalGap?'⚠ 属性目标缺口合计 '+totalGap+' 点：'+gaps.filter(x=>x.gap).map(x=>(x.hard?'◆':'')+x.name+' 差 '+x.gap).join('、'):'✓ 已满足全部 '+gaps.length+' 项毕业属性目标')+'</div>':'')+
-  '<div class="vizSplit">'+renderStatRadarSvg(series,hasPanel?data.caps:null)+'<div class="vizStatsList">'+rows+'</div></div>'+
+  '<div class="vizSplit">'+renderStatRadarSvg(series,hasPanel?data.caps:null)+
+   (data.compact?'<details class="wsVizFold"><summary>展开九项'+(hasPanel?'基本值与上限':'累计涨点')+'</summary>':'')+
+   '<div class="vizStatsList">'+rows+'</div>'+(data.compact?'</details>':'')+'</div>'+
   (!hasPanel?'<p class="hint" style="margin-top:8px">当前未录入起始面板，雷达图与柱条展示本段累计涨点；录入面板后将显示真实毕业数值与封顶提示。</p>':'')+
  '</section>';
 }
@@ -398,7 +433,7 @@ function renderGroupedTimelineHtml(rows,opts){
     statMatrixHtml(it.gains,running.slice(),hasPanel?opts.caps:null,!hasPanel)+
     (it.seed!=null?'<small>升级种子 '+it.seed+'</small>':'')+'</div>';
   }).join('');
-  const openByDefault=!opts.collapsedDefault||span===1||run.examCount>0||rIdx===0;
+  const openByDefault=!opts.collapsedDefault||rIdx===0||(idPre==='wsRow'?rIdx===1&&run.examCount>0:span===1||run.examCount>0);
   return phaseHtml+'<details class="tlGroup'+(rIdx===0?' tlGroupCur':'')+'"'+(openByDefault?' open':'')+'>'+
    '<summary class="tlGroupHead">'+
     '<div class="tlGroupTop"><span class="lvPill">Lv.'+run.startLevel+' → '+run.endLevel+'</span><b>'+txt(description(run.config))+'</b><span class="slotChip">持续 '+span+' 级</span></div>'+
@@ -441,8 +476,9 @@ function buildPlanRecord(name,w,res){
   endLevel:res.endLevel,
   seed:res.seed,
   weights:w.weights.slice(),
-  targets:res.mode==='training'?w.targets.slice():null,
-  hard:res.mode==='training'?w.hard.slice():null,
+  targets:res.targets?.slice()??null,
+  hard:res.hard?.slice()??null,
+  ...(res.mode==='timeline'?{allowExtraExam:!!w.allowExtraExam,extraExamTier:w.extraExamTier}:{}),
   unlimited:!!res.unlimited,
   tickets:w.tickets,
   swapMode:w.swapMode,
@@ -528,11 +564,11 @@ function loadSavedPlan(planId){
  const list=savedPlansOf();
  const sp=list.find(x=>x.id===planId);
  if(!sp)return;
- const w=wsInit();
+ const w=wsBeforeChange();if(!w)return;
  if(!wsOriginalDraft||wsOriginalDraft.profileId!==s.id){
   wsOriginalDraft={
    profileId:s.id,
-   goalKind:w.goalKind,
+   goalKind:w.goalKind,preset:w.preset,
    endLevel:w.endLevel,
    tickets:w.tickets,
    unlimited:w.unlimited,
@@ -540,6 +576,8 @@ function loadSavedPlan(planId){
    swaps:w.swaps,
    scope:w.scope,
    weights:w.weights.slice(),
+   stagedTargets:w.stagedTargets.slice(),stagedHard:w.stagedHard.slice(),
+   allowExtraExam:w.allowExtraExam,extraExamTier:w.extraExamTier,
    targets:w.targets.slice(),
    hard:w.hard.slice(),
    points:clone(w.points||[])
@@ -548,16 +586,23 @@ function loadSavedPlan(planId){
  w.goalKind=sp.mode==='timeline'?'staged':sp.mode==='training'?'target':sp.mode==='free'?'unlimited':'weighted';
  w.endLevel=Math.max(lv()+1,Math.min(99,sp.endLevel));
  w.tickets=sp.tickets;
- w.unlimited=!!sp.unlimited;
+ if(sp.mode==='timeline')w.unlimited=!!sp.unlimited;
  w.swapMode=sp.swapMode||w.swapMode;
  w.swaps=sp.swaps??w.swaps;
  w.scope=sp.scope||'all';
- w.weights=sp.weights.slice();
- if(sp.targets)w.targets=sp.targets.slice();
- if(sp.hard)w.hard=sp.hard.slice();
- if(sp.points)w.points=clone(sp.points).filter(m=>m.level>lv()&&m.level<w.endLevel);
+ w.weights=sp.weights.slice();w.preset='custom';
+ if(sp.mode==='training'){
+  w.targets=sp.targets?.slice()||zero();
+  w.hard=sp.hard?.slice()||[]
+ }else if(sp.mode==='timeline'){
+  w.stagedTargets=sp.targets?.slice()||zero();
+  w.stagedHard=sp.hard?.slice()||[];
+  w.allowExtraExam=!!sp.allowExtraExam;
+  w.extraExamTier=sp.extraExamTier??0;
+  w.points=clone(sp.points||[]).filter(m=>m.level>lv()&&m.level<w.endLevel)
+ }
  w.activePlanId=sp.id;
- w.result=null;
+ invalidateWorkshop();
  toast('已载入方案「'+sp.name+'」的参数（试算不改档案）');
  render();
  // A plan saved before routeKind was introduced always summarized the independent plan.
@@ -568,7 +613,7 @@ function restoreOriginalPlan(){
  if(!wsOriginalDraft||wsOriginalDraft.profileId!==s.id)return;
  const w=wsInit();
  Object.assign(w,{
-  goalKind:wsOriginalDraft.goalKind,
+  goalKind:wsOriginalDraft.goalKind,preset:wsOriginalDraft.preset,
   endLevel:wsOriginalDraft.endLevel,
   tickets:wsOriginalDraft.tickets,
   unlimited:wsOriginalDraft.unlimited,
@@ -576,11 +621,13 @@ function restoreOriginalPlan(){
   swaps:wsOriginalDraft.swaps,
   scope:wsOriginalDraft.scope,
   weights:wsOriginalDraft.weights.slice(),
+  stagedTargets:wsOriginalDraft.stagedTargets.slice(),stagedHard:wsOriginalDraft.stagedHard.slice(),
+  allowExtraExam:wsOriginalDraft.allowExtraExam,extraExamTier:wsOriginalDraft.extraExamTier,
   targets:wsOriginalDraft.targets.slice(),
   hard:wsOriginalDraft.hard.slice(),
   points:clone(wsOriginalDraft.points||[]),
   activePlanId:null,
-  result:null
+  result:null,routes:null
  });
  wsOriginalDraft=null;
  toast('已恢复原方案参数');
@@ -623,36 +670,44 @@ function renderSavedPlansSection(){
    {color:'#c0872c',fill:'rgba(192,135,44,0.20)'},
    {color:'#3a6ea5',fill:'rgba(58,110,165,0.20)'}
   ];
+  const base=selected[0];
+  const hasPanels=selected.every(p=>p.summary.startPanel);
+  const values=p=>hasPanels?p.summary.endPanel:p.summary.totalGains;
+  const mixedWeights=selected.some(p=>p.weights.some((v,i)=>v!==base.weights[i]));
+  const differentStart=selected.some(p=>p.seed!==base.seed||p.startLevel!==base.startLevel||p.endLevel!==base.endLevel||
+   hasPanels&&p.summary.startPanel.some((v,i)=>v!==base.summary.startPanel[i]));
   const radarSeries=selected.map((sp,idx)=>({
    label:sp.name,
-   values:sp.summary.endPanel,
+   values:values(sp),
    color:palette[idx].color,
    fill:palette[idx].fill
   }));
-  const caps=selected[0].summary.caps;
-  const base=selected[0];
+  const caps=hasPanels?base.summary.caps:null;
   const rows=names.map((n,i)=>{
    const cells=selected.map((sp,idx)=>{
-    const v=sp.summary.endPanel[i];
-    const diff=idx===0?'':(v-base.summary.endPanel[i]>0?' (+'+(v-base.summary.endPanel[i])+')':v-base.summary.endPanel[i]<0?' ('+(v-base.summary.endPanel[i])+')':'');
+    const v=values(sp)[i],change=v-values(base)[i];
+    const diff=idx&&change?' ('+wsSigned(change)+')':'';
     return '<td>'+v+(diff?'<small>'+diff+'</small>':'')+'</td>';
    }).join('');
    return '<tr><th>'+n+'</th>'+cells+'</tr>';
   }).join('');
   compareHtml='<div class="spCompareBox" id="wsPlanCompare"><h3>多方案横向对比（'+selected.length+' 套）</h3>'+
+   '<p class="hint">'+(hasPanels?'比较毕业基本值':'部分方案无起始面板，统一比较累计涨点')+'，括号内为相对第一列的差值。'+
+    (mixedWeights?'各方案权重不同，表内得分统一按首列权重计算。':'')+(differentStart?'起点或目标等级不同，请结合培养跨度判断。':'')+'</p>'+
    renderStatRadarSvg(radarSeries,caps)+
    '<table class="returns spCompareTable"><thead><tr><th>属性 / 指标</th>'+selected.map(sp=>'<th>'+txt(sp.name.slice(0,8))+'</th>').join('')+'</tr></thead><tbody>'+
    rows+
    '<tr><th>总涨点</th>'+selected.map(sp=>'<td>+'+total(sp.summary.totalGains)+'</td>').join('')+'</tr>'+
-   '<tr><th>加权得分</th>'+selected.map(sp=>'<td>'+sp.summary.score+'</td>').join('')+'</tr>'+
+   (mixedWeights?'<tr><th>按首列权重</th>'+selected.map(sp=>'<td>'+sp.summary.totalGains.reduce((a,g,i)=>a+g*base.weights[i],0)+'</td>').join('')+'</tr>':
+    '<tr><th>加权得分</th>'+selected.map(sp=>'<td>'+sp.summary.score+'</td>').join('')+'</tr>')+
    '<tr><th>考试次数</th>'+selected.map(sp=>'<td>'+sp.summary.exams+'</td>').join('')+'</tr>'+
-   '<tr><th>换装次数</th>'+selected.map(sp=>'<td>'+sp.summary.changes+'</td>').join('')+'</tr>'+
+   '<tr><th>换职次数</th>'+selected.map(sp=>'<td>'+sp.summary.changes+'</td>').join('')+'</tr>'+
    '</tbody></table></div>';
  }
 
  return '<section class="card" id="wsPlansCard"><div class="line"><h2>多套培养方案</h2><span class="badge">'+plans.length+' / 12</span></div>'+
   '<div class="line"><small class="muted">试算方案完全隔离，不修改实际库存、种子与账本。</small>'+restoreBtn+'</div>'+
-  (plans.length?items:'<p class="hint">尚未保存方案。生成推荐路线后点击「保存为培养方案」，即可保存多方向并横向对比。</p>')+
+  (plans.length?items:'<p class="hint">尚未保存方案。生成推荐路线后点击「保存方案」，即可保存多方向并横向对比。</p>')+
   (plans.length>=2&&selected.length<2?'<p class="hint">勾选 2～3 套方案的「对比」即可查看叠加雷达图与九维差值表。</p>':'')+
   compareHtml+'</section>';
 }
@@ -671,6 +726,29 @@ function wsSelectRoute(kind){
  paintWorkshopOutput();
  el('wsOutput').scrollIntoView({block:'start'})
 }
+function wsSigned(n){return n>0?'+'+n:String(n)}
+function wsRouteComparison(w){
+ const {forecast,plan}=w.routes,r=w.result,other=r===plan?forecast:plan;
+ const gap=(n,verb)=>n===0?verb+'次数相同':(n>0?'多':'少')+(verb==='考试'?'考':verb)+' '+Math.abs(n)+' 次';
+ const changes=[gap(r.exams-other.exams,'考试'),gap(r.changes-other.changes,'换职')].join('、');
+ const diff=r.totalGains.map((v,i)=>v-other.totalGains[i]);
+ const order=names.map((_,i)=>i).sort((a,b)=>w.weights[b]-w.weights[a]);
+ const focus=order.filter(i=>w.weights[i]>0).slice(0,3);
+ const equal=focus.length&&focus.every(i=>diff[i]===0);
+ const priority=!focus.length?'':equal?focus.map(i=>names[i]).join('、')+'相同':focus.map(i=>names[i]+(diff[i]?wsSigned(diff[i]):'持平')).join('、');
+ const values=route=>r.startPanel?route.endPanel:route.totalGains;
+ const row=(label,a,b,d)=>'<tr><th scope="row">'+label+'</th><td>'+a+'</td><td>'+b+'</td><td>'+wsSigned(d)+'</td></tr>';
+ const metric=(label,key)=>row(label,forecast[key],plan[key],r[key]-other[key]);
+ const blocked=planRestriction({...plan.rawPlan.route,pool:plan.rawPlan.pool});
+ const note=blocked?'升级路线'+txt(blocked):plan.exams?'升级跳点只计考试次数，不保证取得新职业。':'直接升级不消耗考试次数。';
+ return '<p class="wsDifference">比'+wsRouteName(other)+changes+'。'+(priority?'<br><b>'+priority+'</b>':'')+'</p>'+
+  '<details class="wsCompare"><summary>对比'+(r.startPanel?'毕业基本值':'累计涨点')+'与代价</summary>'+
+   '<table><thead><tr><th>项目</th><th>考证转职</th><th>'+wsRouteName(plan)+'</th><th>所选差值</th></tr></thead><tbody>'+
+   order.map(i=>row(names[i],values(forecast)[i],values(plan)[i],diff[i])).join('')+
+   metric('加权分','score')+metric('考试','exams')+metric('换职','changes')+'</tbody></table>'+
+   '<small>差值为所选路线减去另一条。属性按权重从高到低排列。'+(r.startPanel?'':'未填基本值，仅比较涨点。')+'</small></details>'+
+   '<small class="wsUsage">'+note+'</small>'
+}
 function wsRoutePicker(w){
  if(!w.routes)return '';
  const buttons=['forecast','plan'].map(kind=>{
@@ -679,14 +757,14 @@ function wsRoutePicker(w){
    '<b>'+wsRouteName(route)+'</b><span>'+route.score+' 分 · '+route.exams+' 考 · '+route.changes+' 换</span></button>'
  });
  return '<section class="card wsRoutes"><div class="line"><h2>选择培养路线</h2><span class="badge">Lv.'+w.result.startLevel+' → '+w.result.endLevel+'</span></div>'+
-  '<p class="hint">两条路线从同一等级和种子出发，请选一条执行。</p>'+
-  '<div class="segments" role="group" aria-label="选择培养路线">'+buttons.join('')+'</div></section>'
+  '<p class="hint">起点和种子相同，选一条查看操作与收益。</p>'+
+  '<div class="segments" role="group" aria-label="选择培养路线">'+buttons.join('')+'</div>'+wsRouteComparison(w)+'</section>'
 }
 async function runWorkshop(prefer=null){
- const owner=s, id=++activeId;
- const w=wsInit();
  const status=el('wsStatus'), out=el('wsOutput');
- if(!status||!out)return;
+ if(!status||!out||wsState?.running)return;
+ const owner=s,id=++activeId,w=wsInit();
+ w.runId=id;
  let tick=null;
  try{
   wsReadForm();
@@ -704,9 +782,10 @@ async function runWorkshop(prefer=null){
   let res=null;
 
   if(w.goalKind==='staged'){
-   if(!k.stage)throw Error('分阶段规划需先在「配装」保存当前篇章、主角与名声（或切换至智能加权规划）');
+   if(w.points.some(p=>p.level>=w.endLevel))throw Error('未来节点须低于目标等级，请调整目标或移除超出范围的节点');
+   if(!k.stage)throw Error('请先在配装保存篇章、主角和名声，或改选「优先涨重点属性」');
    const hasStTargets=w.stagedTargets.some(v=>v>0);
-   if(hasStTargets&&w.stagedHard.some(i=>!w.stagedTargets[i]))throw Error('勾选「必达」的分阶段目标必须填写正数');
+   if(w.stagedHard.some(i=>!w.stagedTargets[i]))throw Error('勾选「必达」的分阶段目标必须填写正数');
    const basis={...outfitInput(k),weights:w.weights.slice(),tickets:w.tickets,limits:lim};
    const advSt={targets:hasStTargets?w.stagedTargets.slice():null,hard:hasStTargets?w.stagedHard.slice():null,
     allowExtraExam:!!w.allowExtraExam,extraExamTier:w.extraExamTier||0};
@@ -727,6 +806,7 @@ async function runWorkshop(prefer=null){
    tlSession={...res.rawTimeline,reference:timelineReference(rep,basis),owner:s};
   }else if(w.goalKind==='target'){
    if(!lim?.stats)throw Error('指定属性达标需先录入当前九维面板（可前往「记录 → 填起始属性」或「培养」页填写）');
+   if(w.hard.some(i=>!w.targets[i]))throw Error('勾选「必达」的目标必须填写正数');
    if(!w.targets.some(v=>v>0))throw Error('请至少填写一项毕业属性目标');
    const basis={...outfitInput(k),weights:w.weights.slice(),tickets:w.tickets,limits:lim};
    const parts=Array(levels).fill(1);
@@ -775,7 +855,7 @@ async function runWorkshop(prefer=null){
    const endPanel=gains.map((g,i)=>g+(startPanel?.[i]||0));
    res={
     mode:'free',startLevel:lv(),endLevel:w.endLevel,seed:s.seed,
-    score,baselineScore:null,exams,changes,limited:false,
+    score,baselineScore:null,exams,changes,limited:true,
     totalGains:gains,startPanel,endPanel,caps:lim?.caps||null,
     rows:rows.map(r=>({config:r.config,extraExams:r.wait,step:r.step})),
     initialStock:null,unlimited:true
@@ -847,7 +927,7 @@ async function runWorkshop(prefer=null){
   if(id===activeId&&el('wsStatus'))el('wsStatus').textContent=e.message;
  }finally{
   clearInterval(tick);
-  w.running=false;
+  if(w.runId===id)w.running=false;
   if(id===activeId&&el('wsRunBtn'))el('wsRunBtn').disabled=false;
  }
 }
@@ -886,7 +966,7 @@ async function applyWorkshopPlan(){
   const goal={training,kind:'max',parts:p.parts,required:[],minimum:0,index:0,waits:r.best.route.map(c=>c.wait),limited:r.limited};
   if(await commitAction({...kitState(p.basis),goal},'采用工作台培养路线前',false))go(4);
  }else{
-  toast('无限制模式为只读极限试算，请可保存为培养方案作参考');
+  toast('无限制仅供试算，可保存方案作参考');
  }
 }
 
@@ -896,9 +976,9 @@ function paintWorkshopOutput(){
  const r=w.result;
  const phasesMap=r.phases?new Map(r.phases.map(m=>[m.level,m])):null;
  const comparePlan=savedPlansOf().find(p=>p.id===w.compareIds[0]);
- const compareSeries=comparePlan&&comparePlan.id!==w.activePlanId?{
+ const compareSeries=comparePlan&&comparePlan.id!==w.activePlanId&&(!r.startPanel||comparePlan.summary.startPanel)?{
   label:'对比 · '+comparePlan.name,
-  values:comparePlan.summary.endPanel,
+  values:r.startPanel?comparePlan.summary.endPanel:comparePlan.summary.totalGains,
   color:'#c0872c',fill:'rgba(192,135,44,0.18)',dash:'3 2'
  }:null;
  const vizHtml=renderGraduationViz({
@@ -907,7 +987,8 @@ function paintWorkshopOutput(){
   startPanel:r.startPanel,totalGains:r.totalGains,endPanel:r.endPanel,caps:r.caps,
   targets:r.targets||null,hard:r.hard||null,
   score:r.score,baselineScore:r.baselineScore,exams:r.exams,changes:r.changes,
-  limited:r.limited,compareSeries
+  limited:r.limited,compareSeries,compact:r.mode==='plan',free:r.mode==='free',
+  baselineLabel:r.routeKind==='forecast'?'仅用已取得职业':'当前配置直接升级'
  });
  const tlHtml='<section class="card" id="wsTimeline"><div class="line"><h2>'+(r.mode==='plan'?wsRouteName(r)+'时间轴':'培养路线时间轴')+'</h2><span class="badge">'+(r.limited?'近似搜索':'逐级明细')+'</span></div>'+
   statModeToggleHtml()+
@@ -920,18 +1001,25 @@ function paintWorkshopOutput(){
   (r.routeKind==='forecast'?'<button type="button" class="secondary" onclick="document.getElementById(\'wsTimeline\').scrollIntoView()">查看分段明细</button>':
    r.mode!=='free'?'<button type="button" class="secondary" id="wsApplyBtn" onclick="applyWorkshopPlan()">'+(r.mode==='timeline'?'保存为分阶段基准':'同步到首页执行')+'</button>':'<button type="button" class="secondary" onclick="go(10)">前往完整无限制页 ›</button>')+'</div>'+
   '<div class="grid two" style="margin-top:8px"><button type="button" class="secondary" id="wsShareCardBtn" onclick="openShareCardModal()">🖼 生成战报卡片</button><button type="button" class="secondary" id="wsCopySummaryBtn" onclick="copyWorkshopSummary()">📋 复制路线摘要</button></div>'+
-  '<div class="wsQuickLinks">'+
+  (w.advanced&&w.step===7?'':'<div class="wsQuickLinks">'+
    '<button type="button" class="text" onclick="go(7);rigMode(true)">资格考试核对 ›</button>'+
    '<button type="button" class="text" onclick="openFix()">实机升级不符 ›</button>'+
    '<button type="button" class="text" onclick="openProgressSync()">漏记找回进度 ›</button>'+
-  '</div></section>';
+  '</div>')+'</section>';
  const riskHtml=r.mode==='timeline'&&r.rows.some(x=>x.threshold!=null)&&typeof timelineRiskBox==='function'?timelineRiskBox(r.rawTimeline.report,r.rawTimeline.basis):'';
  const skipHint=r.routeKind==='plan'&&r.exams?'<section class="card wsSkipHint"><h2>升级跳点</h2>'+
   '<b>Lv.'+r.startLevel+' · '+txt(workshopActions(r.rows[0],current(s).job!==r.rows[0].config.job,current(s).animal!==r.rows[0].config.animal))+' → Lv.'+(r.startLevel+1)+'</b>'+
   '<p>跳点时自选可报考的职业，通过或失败都算一次。按下方职业升级，无需重考已取得的职业。请先核实可参加的考试次数。</p>'+
   (r.initialStock?'<small>跳点预算按'+tierLabels[r.rawPlan.limits.tier??0]+'计算，每次消耗 1 张。</small>':'<small>未登记库存，跳点仅按考试次数试算。</small>')+
   '<button type="button" class="text" onclick="document.getElementById(\'wsTimeline\').scrollIntoView()">查看逐级操作 ›</button></section>':'';
- out.innerHTML=wsRoutePicker(w)+(r.forecast?'<section class="card examForecast">'+r.forecast+'</section>':'')+skipHint+vizHtml+actionBar+(riskHtml?'<section class="card">'+riskHtml+'</section>':'')+tlHtml;
+ const nav='<div class="wsResultNav"><button type="button" class="text" onclick="el(\'wsVizCard\').scrollIntoView()">属性收益 ↓</button>'+
+  '<button type="button" class="text" onclick="el(\'wsTimeline\').scrollIntoView()">逐级操作 ↓</button>'+
+  '<button type="button" class="text" onclick="el(\'wsForm\').scrollIntoView()">修改条件 ↑</button></div>';
+ out.innerHTML=wsRoutePicker(w)+nav+(r.forecast?'<section class="card examForecast">'+r.forecast+'</section>':'')+skipHint+vizHtml+actionBar+(riskHtml?'<section class="card">'+riskHtml+'</section>':'')+tlHtml+
+  '<button type="button" class="secondary cta" onclick="el(\'wsOutput\').scrollIntoView()">回到方案概览 ↑</button>';
+ const compare=out.querySelector('.fcCompare summary');
+ if(compare)compare.firstChild.textContent='已有职业基准 ';
+ for(const b of out.querySelectorAll('[onclick="editExamProgress()"]'))b.onclick=wsEditKit;
 }
 
 function wsPointsEditorHtml(w){
@@ -947,6 +1035,11 @@ function wsPointsEditorHtml(w){
  return '<div id="wsPoints">'+body+'</div><button type="button" class="secondary cta" id="wsAddPoint" onclick="addWsPoint()">＋ 添加未来培养节点</button>';
 }
 
+function wsScopeField(w){
+ const options=[['current','仅当前配置'],['kit','已取得职业'],['all','含可报考及解锁']];
+ return '<label>职业范围<select id="wsScope">'+options.map(([value,label])=>'<option value="'+value+'" '+(w.scope===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
+}
+
 function workshopPage(){
  if(s.seed==null)return '<section class="card"><h2>智能培养工作台</h2><p class="hint">请先录入 5–6 次连续升级并反解锁定种子，或直接填入已知种子，即可使用一站式向导规划与多方案对比。</p><div class="grid two"><button class="primary" onclick="go(0)">去记录升级</button><button class="secondary" onclick="go(1)">反解 / 填种子</button></div></section>';
  if(lv()>=99)return '<section class="card"><h2>已达满级 Lv.99</h2><p class="hint">当前角色已满级，可切换其他队员或查看已保存方案。</p><button class="primary cta" onclick="quickProfiles()">切换队员</button></section>'+renderSavedPlansSection();
@@ -956,45 +1049,47 @@ function workshopPage(){
  const lim=effectiveLimits(s);
  const stockText=lim?.stock?tiers.map((t,i)=>t+lim.stock[i]).join(' / ')+' · 象'+effectiveElephant(s):'未限制证书库存';
  const modeBar='<div class="segments wsModeSwitch" role="group" aria-label="向导模式">'+
-  '<button type="button" id="wsQuickBtn" aria-pressed="'+(!w.advanced)+'" onclick="setWsMode(false)">⚡ 快速模式</button>'+
-  '<button type="button" id="wsAdvBtn" aria-pressed="'+w.advanced+'" onclick="setWsMode(true)">🛠 高级向导（8 步）</button></div>';
+  '<button type="button" id="wsQuickBtn" aria-pressed="'+(!w.advanced)+'" onclick="setWsMode(false)">快速模式</button>'+
+  '<button type="button" id="wsAdvBtn" aria-pressed="'+w.advanced+'" onclick="setWsMode(true)">高级向导（8 步）</button></div>';
 
- const goalCards='<div class="wsGoalGrid">'+wsGoalKinds.map(g=>'<button type="button" class="wsGoalBtn" data-ws-goal="'+g.id+'" aria-pressed="'+(w.goalKind===g.id)+'" onclick="setWsGoal(\''+g.id+'\')"><b>'+g.name+'</b><small>'+g.desc+'</small></button>').join('')+'</div>';
- const presetPills='<div class="wsPresetBar" role="group" aria-label="培养方向预设">'+wsBuildPresets.map(p=>'<button type="button" data-ws-preset="'+p.id+'" aria-pressed="'+(w.preset===p.id)+'" onclick="applyWsPreset(\''+p.id+'\')">'+p.name+'</button>').join('')+'</div>';
-
- const weightBox='<details class="wsFold"><summary>微调九维权重（当前 '+w.weights.join('/')+'）</summary><div class="grid stats">'+names.map((n,i)=>input('wsW'+i,n,w.weights[i],0,100)).join('')+'</div></details>';
- const targetBox=w.goalKind==='target'?'<div class="wsTargetBox"><p class="hint">填写目标毕业面板（0 或留空不限），勾选必达锁定硬条件。</p><div class="grid stats">'+names.map((n,i)=>'<label>'+n+'<input type="number" inputmode="numeric" id="wsT'+i+'" min="0" max="999" value="'+(w.targets[i]||'')+'"><span class="wsHardChk"><input type="checkbox" id="wsHard'+i+'" '+(w.hard.includes(i)?'checked':'')+'>必达</span></label>').join('')+'</div></div>':'';
+ const currentGoal=wsGoalKinds.find(g=>g.id===w.goalKind);
+ const goalCards='<div class="wsGoalGrid" role="group" aria-label="培养目标">'+wsGoalKinds.map(g=>'<button type="button" class="wsGoalBtn" data-ws-goal="'+g.id+'" aria-pressed="'+(w.goalKind===g.id)+'" onclick="setWsGoal(this.dataset.wsGoal)">'+g.name+'</button>').join('')+'</div>'+
+  '<p class="wsGoalHint">'+currentGoal.desc+'</p>';
+ const shortcuts='<div class="grid two wsShortcuts"><button type="button" class="text" data-ws-goal="condition" onclick="setWsGoal(this.dataset.wsGoal)">指定每级必涨 ›</button>'+
+  '<button type="button" class="text" data-ws-goal="manual" onclick="setWsGoal(this.dataset.wsGoal)">手动逐级推演 ›</button></div>';
+ const presetPills='<div class="wsPresetBar" role="group" aria-label="培养方向预设">'+wsBuildPresets.map(p=>'<button type="button" data-ws-preset="'+p.id+'" aria-pressed="'+(w.preset===p.id)+'" onclick="applyWsPreset(this.dataset.wsPreset)">'+p.name+'</button>').join('')+'</div>';
+ const priority=names.map((name,i)=>({name,value:w.weights[i]})).filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
+ const direction=priority.length===9&&priority[0].value===priority[8].value?'九项均衡':priority.length?'优先 '+priority.slice(0,3).map(x=>x.name).join('、'):'需设置权重';
+ const weightBox='<details class="wsFold"><summary>微调属性权重 · '+direction+'</summary><div class="grid stats">'+names.map((n,i)=>input('wsW'+i,n,w.weights[i],0,100)).join('')+'</div></details>';
+ const endField=input('wsEnd','目标等级（当前 '+lv()+'）',w.endLevel,lv()+1,99);
+ const tickets=input('wsTickets','最多考试次数',w.tickets,0,40);
+ const budget=select('wsBudgetMode','证书与考试次数',['按库存与预算','不设上限'],w.unlimited?1:0);
+ const swaps=input('wsSwaps','最多换职次数',w.swaps,0,20);
+ const swapFields='<div class="grid two"><label>升级路线换职<select id="wsSwapMode">'+[['none','固定职业'],...(usableSpare(s,s.spare)||w.swapMode==='single'?[['single','已设备选']]:[]),['kit','已取得职业'],['all','含可报考及解锁']].map(([v,l])=>'<option value="'+v+'" '+(w.swapMode===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+swaps+'</div>';
+ const stagedExtras=w.goalKind!=='staged'?'':'<label class="check7"><input type="checkbox" id="wsExtraExam" '+(w.allowExtraExam?'checked':'')+'>允许额外的考试跳点</label>'+
+   select('wsExtraTier','跳点消耗的证书',tlTiers.map(x=>x+'证'),w.extraExamTier)+
+   '<details class="wsFold"><summary>分阶段毕业属性目标（选填）</summary><div class="grid stats">'+names.map((n,i)=>'<label>'+n+'<input type="number" inputmode="numeric" id="wsStT'+i+'" min="0" max="999" value="'+(w.stagedTargets[i]||'')+'"><span class="wsHardChk"><input type="checkbox" id="wsStHard'+i+'" '+(w.stagedHard.includes(i)?'checked':'')+'>必达</span></label>').join('')+'</div></details>';
+ const targetBox=w.goalKind==='target'?'<div class="wsTargetBox">'+(!lim?.stats?'<button class="secondary cta" type="button" onclick="wsEditKit()">先在配装填写当前基本值 ›</button>':'')+'<p class="hint">不限制的属性填 0 或留空，勾选必达后只接受达标的路线。</p><div class="grid stats">'+names.map((n,i)=>'<label>'+n+'<input type="number" inputmode="numeric" id="wsT'+i+'" min="0" max="999" value="'+(w.targets[i]||'')+'"><span class="wsHardChk"><input type="checkbox" id="wsHard'+i+'" '+(w.hard.includes(i)?'checked':'')+'>必达</span></label>').join('')+'</div></div>':'';
 
  let formHtml='';
  if(!w.advanced){
-  // Quick mode: streamlined 3-part card, advanced details collapsed by default
-  formHtml='<section class="card wsCard" id="wsForm" oninput="invalidateWorkshop()">'+
-   '<div class="line"><h2>培养工作台 · 快速规划</h2>'+seedBadge()+'</div>'+
-   '<div class="wsHeroStrip"><div class="wsHeroInfo"><b>'+txt(who(s))+' · Lv.'+lv()+'</b><small>'+txt(description(current(s)))+' · '+txt(stages[k.stage])+' · 名声 '+k.fame+'</small><small>'+stockText+'</small></div>'+
-   '<button type="button" class="secondary" onclick="quickProfiles()">换角</button></div>'+
-   '<h3 class="wsStepTitle">① 选择培养目标</h3>'+goalCards+
-   (w.goalKind!=='target'?'<h3 class="wsStepTitle">② 培养方向与级数</h3>'+presetPills:'')+targetBox+
-   '<div class="grid two" style="margin-top:10px">'+input('wsEnd','目标毕业等级（当前 Lv.'+lv()+'）',w.endLevel,lv()+1,99)+
-   (w.goalKind==='unlimited'?select('wsScope','职业范围',['仅当前配置','已取得职业','已取得+可报考+图鉴'],['current','kit','all'].indexOf(w.scope)):
-    w.goalKind==='staged'?select('wsBudgetMode','考试证书预算',['按库存与预算','不限证书与次数'],w.unlimited?1:0):
-    input('wsTickets','最多考试次数',w.tickets,0,40))+'</div>'+
-   '<details class="wsFold" id="wsAdvancedFold"><summary>高级配置（换职范围、九维权重、未来节点 · 默认折叠）</summary>'+
-    (w.goalKind==='weighted'?'<div class="grid two">'+
-     '<label>自动换职<select id="wsSwapMode">'+[['none','固定职业'],['kit','已取得职业'],['all','全职业试算']].map(([v,l])=>'<option value="'+v+'" '+(w.swapMode===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
-     input('wsSwaps','最多换职次数',w.swaps,0,20)+'</div>':'')+
-    (w.goalKind==='staged'?input('wsTickets','最多考试次数',w.tickets,0,40)+
-     '<label class="check7" style="margin-top:8px"><input type="checkbox" id="wsExtraExam" '+(w.allowExtraExam?'checked':'')+'>允许额外刷种子考试</label>'+
-     select('wsExtraTier','刷种子使用证书档位',tlTiers.map(x=>x+'证'),w.extraExamTier)+
-     '<details class="wsFold"><summary>分阶段毕业属性目标（选填）</summary><div class="grid stats">'+names.map((n,i)=>'<label>'+n+'<input type="number" inputmode="numeric" id="wsStT'+i+'" min="0" max="999" value="'+(w.stagedTargets[i]||'')+'"><span class="wsHardChk"><input type="checkbox" id="wsStHard'+i+'" '+(w.stagedHard.includes(i)?'checked':'')+'>必达</span></label>').join('')+'</div></details>'+
-     wsPointsEditorHtml(w):'')+
+  const settings=w.goalKind==='staged'?'未来节点与预算':w.goalKind==='unlimited'?'权重与可用职业':'换职与属性权重';
+  formHtml='<section class="card wsCard wsQuick" id="wsForm" oninput="wsDraftInput(event)">'+
+   '<div class="line"><h2>选择培养目标</h2>'+seedBadge()+'<button type="button" class="text" onclick="wsEditKit()">配装 ›</button></div>'+
+   goalCards+targetBox+
+   (w.goalKind!=='target'?presetPills:'')+
+   '<div class="grid two wsNumbers">'+endField+(w.goalKind==='unlimited'?wsScopeField(w):w.goalKind==='staged'?budget:tickets)+'</div>'+
+   '<button type="button" class="primary cta" id="wsRunBtn" onclick="runWorkshop()">生成推荐路线</button>'+
+   '<div id="wsStatus" class="hint" role="status"></div>'+
+   '<details class="wsFold" id="wsAdvancedFold" '+(w.advancedOpen?'open':'')+' ontoggle="if(this.isConnected)wsInit().advancedOpen=this.open"><summary>'+settings+' · 职业限制</summary>'+
+    '<div class="wsQuickLinks"><button type="button" class="text" onclick="openAtlas()">职业图鉴 ('+atlasLog(s).length+'/'+catalog.quests.length+') ›</button>'+examFilterEntry()+'</div>'+
+    '<p class="hint">'+txt(stages[k.stage])+' · 名声 '+k.fame+' · '+stockText+'</p>'+
+    (w.goalKind==='weighted'?swapFields:w.goalKind==='target'?swaps:w.goalKind==='staged'?tickets+stagedExtras+wsPointsEditorHtml(w):'')+
     weightBox+
-    '<div class="wsQuickLinks"><button type="button" class="text" onclick="go(7)">配装与篇章 ›</button><button type="button" class="text" onclick="openAtlas()">职业图鉴 ('+atlasLog(s).length+'/17) ›</button>'+examFilterEntry()+'</div>'+
-   '</details>'+
-   '<button type="button" class="primary cta" id="wsRunBtn" onclick="runWorkshop()">生成推荐培养路线</button>'+
-   '<div id="wsStatus" class="hint" role="status"></div></section>';
+   '</details>'+shortcuts+'</section>';
  }else{
   // Advanced 8-step Wizard
-  const stepper='<div class="wsStepper" role="tablist" aria-label="规划向导步骤">'+wsWizardSteps.map((st,i)=>'<button type="button" class="wsStepChip'+(i===w.step?' active':i<w.step?' done':'')+'" onclick="setWsStep('+i+')"><i>'+(i+1)+'</i><span>'+st+'</span></button>').join('')+'</div>';
+  const stepper='<div class="wsStepper" role="group" aria-label="规划向导步骤">'+wsWizardSteps.map((st,i)=>'<button type="button" class="wsStepChip'+(i===w.step?' active':i<w.step?' done':'')+'" '+(i===w.step?'aria-current="step"':'')+' onclick="setWsStep('+i+')"><i>'+(i+1)+'</i><span>'+st+'</span></button>').join('')+'</div>';
   let stepBody='';
   if(w.step===0){
    stepBody='<h3>1. 选择培养角色</h3><div class="wsHeroStrip"><div class="wsHeroInfo"><b>'+txt(who(s))+' · Lv.'+lv()+'</b><small>'+txt(description(current(s)))+'</small></div><button type="button" class="primary" onclick="quickProfiles()">切换角色</button></div><p class="hint">可随时切换同分支队员，多套方案按角色独立保存。</p>';
@@ -1002,28 +1097,30 @@ function workshopPage(){
    stepBody='<h3>2. 确认当前等级与成长种子</h3><div class="goalStep"><b>Lv.'+lv()+' · 种子 '+s.seed+'</b><p>状态：'+seedSource()+' · '+(liveFloor()?'保底 2 项':'无保底')+'</p><small>面板：'+(lim?.stats?names.map((n,i)=>n+lim.stats[i]).join(' '):'未录入（可选）')+'</small></div>'+
     '<div class="grid two"><button type="button" class="secondary" onclick="go(1)">核对种子</button><button type="button" class="secondary" onclick="openProgressSync()">漏记找回进度</button></div>';
   }else if(w.step===2){
-   stepBody='<h3>3. 选择培养目标与权重</h3>'+goalCards+presetPills+targetBox+weightBox;
+   stepBody='<h3>3. 选择培养目标与权重</h3>'+goalCards+presetPills+targetBox+weightBox+shortcuts;
   }else if(w.step===3){
    stepBody='<h3>4. 篇章、名声与职业限制</h3><div class="goalStep"><b>'+txt(stages[k.stage])+' · '+txt(protagonistRoutes[k.route||0])+' · 名声 '+k.fame+'</b><p>已取得 '+k.jobs.length+' 职业 · 图鉴解锁任务 '+atlasLog(s).length+' / '+catalog.quests.length+'</p></div>'+
-    '<div class="grid two"><label>自动换职范围<select id="wsSwapMode">'+[['none','固定职业'],['kit','仅已取得职业'],['all','全职业试算']].map(([v,l])=>'<option value="'+v+'" '+(w.swapMode===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+input('wsSwaps','最多换职次数',w.swaps,0,20)+'</div>'+
-    '<div class="grid two" style="margin-top:8px"><button type="button" class="secondary" onclick="go(7)">编辑配装与篇章</button><button type="button" class="secondary" onclick="openAtlas()">打开职业图鉴</button></div>';
+    (w.goalKind==='weighted'?swapFields:w.goalKind==='target'?swaps:w.goalKind==='unlimited'?wsScopeField(w):'')+
+    '<div class="grid two" style="margin-top:8px"><button type="button" class="secondary" onclick="wsEditKit()">编辑配装与篇章</button><button type="button" class="secondary" onclick="openAtlas()">打开职业图鉴</button></div>';
   }else if(w.step===4){
    stepBody='<h3>5. 设置目标等级与证书预算</h3><p class="hint">当前库存：'+stockText+'</p>'+
-    '<div class="grid two">'+input('wsEnd','目标毕业等级',w.endLevel,lv()+1,99)+input('wsTickets','最多考试次数',w.tickets,0,40)+'</div>'+
-    select('wsBudgetMode','证书约束模式',['按库存与考试预算','不限证书与考试次数'],w.unlimited?1:0);
+    '<div class="grid two">'+endField+(w.goalKind==='unlimited'?'<small>只读试算，不限考试次数。</small>':tickets)+'</div>'+
+    (w.goalKind==='staged'?budget+stagedExtras:'');
   }else if(w.step===5){
-   stepBody='<h3>6. 设置未来培养节点（最多 12 个）</h3><p class="hint">预测未来到达某等级后的篇章切换、名声提升、证书补给及新可报考职业。</p>'+wsPointsEditorHtml(w);
+   stepBody=w.goalKind==='staged'?'<h3>6. 未来培养节点（最多 12 个）</h3><p class="hint">到达指定等级时切换篇章、增加名声、领取补给或解锁新职业。</p>'+wsPointsEditorHtml(w):
+    '<h3>6. 确认培养条件</h3><div class="goalStep"><b>'+currentGoal.name+' · Lv.'+lv()+' → '+w.endLevel+'</b><p>'+direction+' · '+(w.goalKind==='unlimited'?'不限考试':'最多考 '+w.tickets+' 次')+'</p></div>'+
+    '<small>若要安排未来的篇章或补给，请在第 3 步选择「分阶段培养」。</small>';
   }else if(w.step===6){
    stepBody='<h3>7. 生成推荐培养路线</h3><p class="hint">将按 Lv.'+lv()+' → '+w.endLevel+' · '+(wsGoalKinds.find(g=>g.id===w.goalKind)?.name||'')+' 计算路线并绘制毕业雷达图。</p>'+
-    '<button type="button" class="primary cta" id="wsRunBtn" onclick="runWorkshop()">立即生成推荐路线</button><div id="wsStatus" class="hint" role="status"></div>';
+    '<button type="button" class="primary cta" id="wsRunBtn" onclick="runWorkshop()">立即生成推荐路线</button>';
   }else{
-   stepBody='<h3>8. 执行与动态纠偏</h3><p class="hint">实战中可随时核对实机考试、补正面板、修正漏记升级或预演考试失败备选路线。</p>'+
+   stepBody='<h3>8. 继续执行或纠偏</h3>'+
     '<div class="grid two">'+(w.goalKind==='weighted'?'<button type="button" class="primary" onclick="wsInit().result?el(\'wsOutput\').scrollIntoView():setWsStep(6)">查看所选路线</button>':'<button type="button" class="primary" onclick="go(4)">前往首页实战</button>')+'<button type="button" class="secondary" onclick="go(7);rigMode(true)">资格考试核对</button></div>'+
     '<div class="grid two" style="margin-top:8px"><button type="button" class="secondary" onclick="openFix()">实机升级不符</button><button type="button" class="secondary" onclick="openProgressSync()">漏记进度找回</button></div>';
   }
   const navBtns='<div class="grid two wsStepNav">'+(w.step>0?'<button type="button" class="secondary" onclick="setWsStep('+(w.step-1)+')">← 上一步</button>':'<span></span>')+
-   (w.step<wsWizardSteps.length-1?'<button type="button" class="primary" onclick="setWsStep('+(w.step+1)+')">下一步 →</button>':'<button type="button" class="primary" onclick="runWorkshop(wsInit().result?.routeKind)">重新计算路线</button>')+'</div>';
-  formHtml='<section class="card wsCard" id="wsForm" oninput="invalidateWorkshop()">'+stepper+'<div class="wsStepPanel">'+stepBody+'</div>'+navBtns+'</section>';
+   (w.step<wsWizardSteps.length-1?'<button type="button" class="primary" onclick="setWsStep('+(w.step+1)+')">下一步 →</button>':'<button type="button" class="primary" id="wsRunBtn" onclick="runWorkshop(wsInit().result?.routeKind)">重新计算路线</button>')+'</div>';
+  formHtml='<section class="card wsCard" id="wsForm" oninput="wsDraftInput(event)">'+stepper+'<div class="wsStepPanel">'+stepBody+'</div>'+navBtns+'<div id="wsStatus" class="hint" role="status"></div></section>';
  }
 
  return modeBar+formHtml+'<div id="wsOutput" aria-live="polite"></div>'+renderSavedPlansSection();

@@ -128,6 +128,13 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  for(const [name,file] of Object.entries({workshop:'p47',team:'p49',capture:'p46',home:'p45'})){
+   if(process.argv.includes('--ux-'+name)){
+    await require('./'+file+'.cjs')({page,assert,check,click,db});
+    assert.deepEqual(errors,[]);
+    return
+   }
+  }
   if(process.argv.includes('--outfit-ui')){
    const disk=()=>db.prepare('SELECT data FROM saves WHERE id=1').get().data;
    const original=disk();
@@ -845,9 +852,10 @@ const run=async()=>{
    assert.match(await page.innerText('#syncMatches'),/匹配 9/);
    assert.match(await page.innerText('#syncMatches'),/重点记下/);
    assert.equal(await page.locator('#useSync').count(),0);
+   await page.click('#syncCodes summary');
    await page.fill('#syncRows',fixture.rows.map(row=>row.join('')).join('\n'));
    const find=async()=>{await page.click('#findProgress');await page.waitForSelector('#syncMatches .hint');return page.evaluate(()=>syncDraft.result?.r)};
-   const replay=await find();
+   await page.selectOption('#syncKeep','0');const replay=await find();
    assert.equal(replay.level,20);assert.equal(replay.matches[0].seed,fixture.before);
    await page.selectOption('#syncKeep','1');
    assert.equal(await page.locator('#useSync').count(),0);
@@ -860,6 +868,7 @@ const run=async()=>{
    for(let i=0;i<9;i++)await page.fill('#syncStat'+i,String(fixture.panel[i]));
    await page.click('#syncCaps99');
    for(let i=0;i<9;i++)await page.fill('#syncFinal'+i,String(fixture.end[i]));
+   await page.selectOption('#syncKeep','1');
    const result=await find();
    assert.equal(result.matches[0].seed,fixture.after);
    assert.deepEqual(result.matches[0].stats,fixture.end);
@@ -1365,7 +1374,7 @@ const run=async()=>{
     Object.defineProperty(visualViewport,'height',{value:210,configurable:true});
     visualViewport.dispatchEvent(new Event('resize'));
    });
-   await page.focus('#syncRows');
+   await page.click('#syncCodes summary');await page.focus('#syncRows');
    await visible('#syncRows','p31-overlay');
    await page.evaluate(()=>{
     delete visualViewport.height;
@@ -1560,7 +1569,7 @@ const run=async()=>{
   await check('p5-options');
   await click('首页');await page.waitForSelector('#nextButton');
   assert.equal(screen,true);
-  assert.match(await page.innerText('#next'),/第 1 次资格考试/);
+  assert.match(await page.innerText('#next'),/考试跳点 · 第 1 次/);
   assert.equal(await page.innerText('#available'),'1');
   const step0=await page.evaluate(()=>JSON.stringify(s));
   for(const [width,height,label] of [[320,568,'p5-compact'],[390,844,'p5-exam'],[960,492,'p5-landscape']]){
@@ -1628,12 +1637,12 @@ const run=async()=>{
   await page.setViewportSize({width:320,height:700});
   await click('队伍');await click('＋ 新建');await page.fill('#nick','小队二号');
   await click('保存档案');await click('记录');await page.locator('.gains button').first().click();
-  await page.locator('#app button.cta').first().click();await page.evaluate(()=>writing);
+  await page.locator('#app button.cta').first().click();await page.waitForFunction(()=>!savingAction&&s.rows.length===1);
   await page.reload();await page.waitForSelector('#next');await click('记录');await page.waitForSelector('.gains');
   assert.deepEqual(await page.evaluate(()=>[archive.files.length,s.nick,s.rows[0][0]]),[3,'小队二号',1]);
   await check('narrow');await click('队伍');await page.locator('.member[aria-pressed=false]').nth(1).click();
   assert.equal(await page.evaluate(()=>s.seed),1266728945);
-  await click('记录');await click('返回观测模式');await click('确认');
+  await click('记录');await click('返回观测模式');await click('确认');await page.waitForFunction(()=>!savingAction&&s.seed===null);
   await click('反解');await page.getByText('继续全量搜索').waitFor();
   assert.equal(await page.evaluate(()=>s.solved.scanned),4194304);
   // Replay a saved 0.2 profile whose undo snapshot predates the new fields.
@@ -2490,7 +2499,7 @@ const run=async()=>{
   await page.click('#batchDeleteToggle');
   await page.click('#batchSelTrials');
   await page.click('#batchDeleteConfirm');
-  await click('确认');
+  await page.click('#yes');
   await page.waitForFunction(n=>branchProfiles(archive.activeBranchId).length===n-2,beforeBatchCount);
   assert.equal(await page.evaluate(()=>tab),3,'batch delete stays on Team page');
   console.log('PASS v1.2.6 baseStats auto-sync on adopt, stay-on-team single delete, and batch profile deletion');

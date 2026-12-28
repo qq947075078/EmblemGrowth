@@ -1,0 +1,5 @@
+<Project>
+  <!-- Keep trimming and AOT enabled, changing only the task host. -->
+  <UsingTask TaskName="ComputeManagedAssemblies" AssemblyFile="$(ILLinkTasksAssembly)" Condition="'$(ILLinkTasksAssembly)' != ''" Override="true" />
+  <UsingTask TaskName="ILLink" AssemblyFile="$(ILLinkTasksAssembly)" Condition="'$(ILLinkTasksAssembly)' != ''" Override="true" />
+</Project>

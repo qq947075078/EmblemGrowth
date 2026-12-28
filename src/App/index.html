@@ -75,14 +75,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 </style></head><body>
 <header><div class="wrap">
 <div id="vista" aria-hidden="true"></div>
-<div class="line"><span class="title"><svg width="19" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M10 0L13 9 20 5 15 16 10 22 5 16 0 5 7 9ZM10 6L7 13 10 19 13 13Z" fill-rule="evenodd"/></svg>成长工坊</span><button class="top" hidden id="switchProfile" onclick="quickProfiles()">切换档案　⇄</button></div>
+<div class="line"><span class="title"><svg width="19" height="22" viewBox="0 0 20 22" fill="currentColor"><path d="M10 0L13 9 20 5 15 16 10 22 5 16 0 5 7 9ZM10 6L7 13 10 19 13 13Z" fill-rule="evenodd"/></svg>成长工坊</span><button class="top" hidden id="backStart" onclick="showExample(false)">退出示例 · 不保存</button><button class="top" hidden id="switchProfile" onclick="quickProfiles()">切换档案　⇄</button></div>
 <div class="identity"><div id="hero"></div><div class="grow"><h1 id="title">纹章助手</h1><div id="sub">正在载入本地档案…</div></div></div></div></header>
 <main id="app"></main><nav aria-label="主导航"><div id="nav" class="line"></div></nav>
 <div id="toast" role="status" aria-live="polite" hidden></div><dialog id="dialog" aria-labelledby="question"><h2 id="question"></h2><p id="detail"></p><div class="grid two"><button onclick="el('dialog').close()">取消</button><button id="yes" class="primary">确认</button></div></dialog>
 <dialog id="examDialog"><h2>本次考试结果</h2><p id="bonusText"></p><div class="grid two"><button id="failed">未通过</button><button id="passed" class="primary">通过</button></div><button class="text" onclick="el('examDialog').close()">暂不结算</button></dialog>
 <dialog id="fix"><div class="line"><h2>核对实机升级</h2><button class="text" onclick="el('fix').close()">关闭</button></div>
-<p class="hint">点按填入刚刚升级的涨点。在剩余预算内，核对最多 8 次漏记考试及备选配置。仅适用于期间未获得考试保底补正的情况。</p>
-<p class="hint">按实际涨点填写，自动匹配当前与可用备选配装，最多回查 8 次漏记考试。仅唯一匹配可确认，按当前证书阶位扣除。</p><div class="grid gains" id="fixStats"></div><button class="secondary cta" onclick="findFix()">查找匹配</button><div class="hint" id="matches"></div></dialog>
+<p class="hint">填写刚升一级的实际涨点。仅适用于没有考试保底补正的情况，可回查最多 8 次漏考。仅在唯一匹配且确认后按当前档位扣证。</p><div class="grid gains" id="fixStats"></div><button class="secondary cta" onclick="findFix()">查找匹配</button><div class="hint" id="matches"></div></dialog>
 <dialog id="roster" aria-label="选择角色"><div class="line"><h2>选择角色</h2><button type="button" class="text" onclick="el('roster').close()">取消</button></div><input id="query" type="search" placeholder="搜索中文名" aria-label="搜索中文名"><div id="matchesList"></div></dialog>
 <dialog id="jobPicker" aria-labelledby="pickHeading">
 <div class="line"><h2 id="pickHeading">选择职业</h2><button type="button" class="text" onclick="el('jobPicker').close()">取消</button></div>
@@ -151,7 +150,7 @@ function go(i){if(!s)return;if(busy||restoreBusy||savingAction)return toast('请
 function render(){
  el('switchProfile').hidden=false;
  activeId++;planned=null;
- if((tab===1||tab===4)&&s.rows.length&&s.seed==null&&!s.solved?.complete&&!issues().length)recover().catch(()=>toast('读取上次搜索进度失败'));
+ if((tab===1||tab===4)&&(!usingStarter()||exampleOpen)&&s.rows.length&&s.seed==null&&!s.solved?.complete&&!issues().length)recover().catch(()=>toast('读取上次搜索进度失败'));
  if(el('hero').dataset.unit!==String(s.unit)){el('hero').dataset.unit=s.unit;el('hero').innerHTML=avatar(s.unit)}
  el('title').innerHTML='<span>'+txt(who(s))+'</span> <i>Lv. '+lv()+'</i>';
  const br=typeof currentBranch==='function'&&archive?.branches?currentBranch():null;
