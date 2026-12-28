@@ -39,64 +39,202 @@ function draftKit(profile=s){
  if(isSharedActive(profile))k.elephant=effectiveElephant(profile);
  return k
 }
+// All three views share one draft. Only the editor changes the planning inputs.
+function kitSummary(title,valueId,icon,id=''){
+ return `<summary ${id?'id="'+id+'"':''}><span class="kitMark" aria-hidden="true">${icon}</span>
+  <span class="kitCaption"><b>${title}</b><small id="${valueId}"></small></span></summary>`
+}
+function kitPicker(key,hint){
+ const access=key==='access';
+ return `<div class="kitPicker" data-picker="${key}">
+  <div class="kitFind"><input type="search" data-filter id="${key}Query" aria-label="${hint}" placeholder="${hint}" maxlength="30">
+  <button type="button" id="${key==='job'?'ownedOnly':key+'Only'}" aria-pressed="false" data-only>${access?'仅已核实':'仅已选'}</button></div>
+  <div class="kitTypes" role="group" aria-label="分类筛选"></div>
+  ${access?'<div id="accessJobs"></div><div id="accessLocked"></div>':'<div id="'+key+'Shelf"></div>'}
+  <p class="kitEmpty hint" role="status" hidden></p>
+  <div class="kitFoot"><button type="button" class="text" data-more></button>
+  <button type="button" class="secondary" onclick="closeKitRow(this)">完成选择</button></div></div>`
+}
 function outfits(){
  if(s.goal||s.seed==null||lv()>=99)return plan();
  const k=draftKit();
  wardrobe={k,profile:s,report:null,exam:null};
- return '<section class="card" id="rig" oninput="kitChanged(event)"><div class="line"><h2>我的配装</h2>'+seedBadge()+'</div>'+
- '<p class="hint">当前 <span id="activeGear">'+txt(description(current(s)))+'</span> · 只勾选本角色已经取得的资格和可用坐骑。</p>'+
- '<details id="licenses" '+(!s.kit?'open':'')+'><summary id="licenseCount"></summary>'+
- '<div class="line"><label class="grow">筛选职业<input id="jobQuery" placeholder="输入职业名" maxlength="30"></label><button class="text" type="button" id="ownedOnly" aria-pressed="false" onclick="filterOwned(this)">仅已选</button></div>'+
- '<div id="jobShelf" class="shelf"></div><small>当前职业已锁定。取消勾选只更新清单，不增加证书或特殊物品。</small></details>'+
- '<details id="beasts"><summary id="beastCount"></summary><small id="mountRule"></small><div id="beastShelf"></div></details>'+
- '<div class="grid two">'+input('rigLevels','连续升级数',k.levels,1,99-lv())+input('rigMin','每级最低涨项',k.minimum,0,9)+'</div>'+
- '<details id="rigOptions"><summary>必涨属性与权重</summary><div class="must">'+names.map((n,i)=>'<button id="need'+i+'" aria-pressed="'+k.required.includes(i)+'" onclick="needStat(this)">'+n+'</button>').join('')+'</div><div class="grid stats">'+names.map((n,i)=>input('rw'+i,n,s.weights[i],0,100)).join('')+'</div></details>'+
- '<details id="resources"><summary>篇章、考试与证书库存</summary>'+select('stage','当前篇章',stages,k.stage)+select('protagonist','主角路线',protagonistRoutes,k.route||0)+
- '<div class="grid two">'+input('fame','名声',k.fame,0,99)+input('budget7','考试预算',s.tickets,0,40)+input('elephant','战象兵专用证',k.elephant,0,999)+'</div>'+
-  '<div class="line examControls"><small>智能考证默认武器熟练度足够</small>'+examFilterEntry()+'</div>'+
- '<details id="access"><summary id="accessCount"></summary><p class="hint">智能考证会自动比较符合条件的普通职业。这里的勾选用于全职业试算和分阶段培养，不会授予资格。图鉴任务解锁的职业也参与试算。排除名单优先，换篇章或主角后请核对任务解锁。</p><div id="accessJobs"></div><details><summary>查看排除原因</summary><div id="accessLocked"></div></details></details>'+
- '<p class="hint">第三部按无保底推演。请按游戏填写当前库存和本次考试保底。普通证按目标阶位扣除。</p></details>'+
- '<div id="rigLimits">'+optionsPanel()+'</div>'+
- '<div class="grid two"><button id="saveKit" class="secondary" onclick="saveKit()">保存清单</button><button class="primary" id="rankKit" onclick="rankKit(true)">零消耗比较</button></div><div id="kitNote" role="status"></div></section>'+
- '<div class="segments" id="rigModes"><button aria-pressed="true" id="freeMode" onclick="rigMode(false)">配装对比</button><button aria-pressed="false" id="examMode" onclick="rigMode(true)">资格考试</button></div>'+
- '<section class="card" id="freeResults"><div class="line"><h2>零消耗方案</h2><span id="fitCount" class="badge"></span></div>'+
- '<div class="grid two">'+select('gearFilter','范围',['全部配置','仅装备坐骑','仅未装备','仅当前职业'],0)+select('gearSort','优先比较',['加权分','涨项次数','总点数'],0)+'</div><div id="ranked"></div></section>'+
- '<section class="card" id="takeExam" hidden oninput="invalidateExam()"><h2>报考新职业</h2><p class="hint">先在上方填写篇章与库存。按游戏显示填写合格率，已取得的职业不重复报考。</p>'+
- '<label>待考职业<span class="jobSelect"><span id="examIcon"></span><select id="testJob"></select></span></label><div id="examRules"></div>'+
- input('chance7','实机合格率（%）',0,0,100)+
- '<label class="check7"><input id="eligible7" type="checkbox">已核对技能、篇章、任务及实机可报考状态</label>'+
- '<label class="check7" id="itemRow" hidden><input id="special7" type="checkbox">已持有该职业专属物品，未被其他人占用</label>'+
- '<button id="review7" class="primary cta" onclick="reviewExam()">核对本次考试</button><div id="receipt" role="status"></div></section>'+
- (s.done.length?'<button class="secondary cta" onclick="undo()">撤回上一步</button>':'')
+ return `<div id="kitView"><section class="card">
+  <div class="line" id="rigModes"><h2 id="kitTitle">我的配装</h2>${seedBadge()}
+   <button id="examMode" class="text" onclick="rigMode(true)">资格考试 ›</button>
+   <button id="editMode" class="text" onclick="editKit()" hidden>‹ 调整配装</button></div>
+  <div id="rig" oninput="kitChanged(event)">
+   <details id="licenses">${kitSummary('已取得职业','jobBrief',jobIcon(catalog.jobs[current(s).job]),'licenseCount')}
+    <p class="hint">只选已经取得资格的职业。当前职业已锁定，移除其他职业不会返还证书。</p>
+    ${kitPicker('job','搜索职业')}</details>
+   <details id="beasts">${kitSummary('可用坐骑','mountBrief',kitGlyph('mount'),'beastCount')}
+    <p class="hint" id="mountRule"></p>${kitPicker('beast','搜索坐骑')}</details>
+   <div class="grid two kitNumbers">${input('rigLevels','连续升级数',k.levels,1,99-lv())}${input('rigMin','每级至少涨几项',k.minimum,0,9)}</div>
+   <details id="rigOptions">${kitSummary('必涨属性与权重','needBrief',kitGlyph('weights'))}
+    <p class="hint">必涨属性每级都要增长。权重越高，涨点对加权分的贡献越大。</p>
+    <div class="kitWeights"><small>属性</small><small>每级必涨</small><small>权重</small>
+     ${names.map((n,i)=>`<b>${n}</b><button id="need${i}" aria-label="${n}每级必涨" aria-pressed="${k.required.includes(i)}" onclick="needStat(this)">${k.required.includes(i)?'✓ 必涨':'不限'}</button>
+     <input aria-label="${n}权重" type="number" inputmode="numeric" id="rw${i}" min="0" max="100" value="${s.weights[i]}">`).join('')}</div>
+    <button class="secondary cta" onclick="closeKitRow(this)">完成设置</button></details>
+   <div class="grid kitActions"><button id="saveKit" class="secondary" onclick="saveKit()">保存清单</button><button class="primary" id="rankKit" onclick="rankKit(true)">零消耗比较</button></div>
+   <p id="kitNote" role="status"></p>
+   <div class="line kitMore"><h3>进度与考试设置</h3>${examFilterEntry()}</div>
+   <details id="resources">${kitSummary('篇章与名声','progressBrief',kitGlyph('map'))}
+    ${select('stage','当前篇章',stages,k.stage)}<div class="grid two">${select('protagonist','主角路线',protagonistRoutes,k.route||0)}${input('fame','名声',k.fame,0,99)}</div>
+    <p class="hint">第三部无升级保底。切换篇章或主角后，需重新核实可报考职业。</p>
+    <button class="secondary cta" onclick="closeKitRow(this)">完成设置</button></details>
+   <div id="rigLimits">${optionsPanel()}</div>
+   <details id="access">${kitSummary('可报考职业','accessBrief',kitGlyph('check'),'accessCount')}
+    <p class="hint">为全职业试算和分阶段培养补充报考条件，勾选不会取得资格。智能考证默认熟练度足够，自动比较符合条件的普通职业。排除名单优先。</p>
+    ${kitPicker('access','搜索职业或条件')}</details>
+  </div>
+  <div id="freeResults" hidden>
+   <div class="line kitContext"><span id="activeGear"></span><span id="fitCount" class="badge"></span></div>
+   <div class="grid two">${select('gearFilter','筛选范围',['全部配置','仅装备坐骑','仅未装备','仅当前职业'],0)}${select('gearSort','排序依据',['加权分','涨项次数','总点数'],0)}</div>
+   <div id="ranked"></div><div id="rankLinks" class="grid two"><button class="text" onclick="editKit()">‹ 调整配装</button></div>
+  </div>
+  <div id="takeExam" hidden oninput="invalidateExam()">
+   <button class="kitLink" id="examProgress" onclick="editKit('resources')"></button>
+   <button class="kitLink" id="examStock" onclick="editKit('limStockBox')"><span><b id="examBudget"></b><small id="examCounts"></small></span></button>
+   <label>待考职业<span class="jobSelect"><span id="examIcon"></span><select id="testJob"></select></span></label><div id="examRules"></div>
+   ${input('chance7','游戏内合格率（%）',0,0,100)}
+   <label class="check7"><input id="eligible7" type="checkbox">已核对技能、篇章、任务及实机可报考状态</label>
+   <label class="check7" id="itemRow" hidden><input id="special7" type="checkbox">已持有该职业专属物品，未被其他人占用</label>
+   <button id="review7" class="primary cta" onclick="reviewExam()">核对本次考试</button><div id="receipt" role="status"></div>
+  </div></section>${s.done.length?'<button class="secondary cta" onclick="undo()">撤回上一步</button>':''}</div>`
+}
+function kitGlyph(type){
+ const paths={
+  mount:'M4 20l1-6 6-3-1-7 4 3 4-2 3 10-4 1-3-2-2 6H4Zm11-10h.1',
+  weights:'M4 6h6m4 0h6M4 12h10m4 0h2M4 18h2m4 0h10M10 4h4v4h-4zM14 10h4v4h-4zM6 16h4v4H6z',
+  map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
+  stock:'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v3m0 3v2m0 3v3',
+  stats:'M4 20h16M6 16v-5m6 5V4m6 12V8',
+  check:'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 11l3 3 5-6'
+ };
+ return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[type]}"/></svg>`
 }
 function initOutfits(){
  el('gearSort').onchange=el('gearFilter').onchange=paintRanks;
  el('testJob').onchange=examRules;
  el('stage').onchange=el('protagonist').onchange=resetAccess;
- updateProgress();
- el('jobQuery').oninput=drawJobs;
- el('limTier').closest('label').hidden=true;
- el('limStockBox').querySelector('p').textContent=isSharedActive(s)?'当前分支已启用共享库存，普通证和战象证按分支账本实时扣除。如需调整请前往「队伍 → 盘点库存」。':'报考普通职业时，按目标阶位扣一张证。库存未启用时只能比较，不能确认普通考试。';
- el('limStockBox').querySelector('summary').textContent='普通转职证库存';
- if(isSharedActive(s)&&el('elephant'))el('elephant').readOnly=true;
- drawJobs();drawMounts();examChoices();rankKit(false)
+ arrangeKitLimits();
+ for(const box of el('rig').querySelectorAll('details')){
+  const summary=box.querySelector('summary');
+  summary.onclick=e=>{
+   e.preventDefault();
+   if(box.open)box.open=false;else openKitRow(box)
+  }
+ }
+ for(const picker of el('rig').querySelectorAll('.kitPicker')){
+  picker.querySelector('input').oninput=()=>filterKitList(picker,true);
+  picker.querySelector('[data-only]').onclick=e=>{
+   const b=e.currentTarget;
+   b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
+   filterKitList(picker,true)
+  };
+  picker.querySelector('.kitTypes').onclick=e=>{
+   const b=e.target.closest('button');if(!b)return;
+   picker.dataset.kind=b.dataset.kind;filterKitList(picker,true)
+  };
+  picker.querySelector('[data-more]').onclick=()=>{
+   picker.dataset.show=Number(picker.dataset.show)+10;filterKitList(picker)
+  }
+ }
+ updateProgress();drawJobs();drawMounts();examChoices();kitBriefs();rankKit(false)
 }
-function filterOwned(btn){
- btn.setAttribute('aria-pressed',btn.getAttribute('aria-pressed')!=='true');drawJobs()
+function openKitRow(box){
+ for(const other of el('rig').querySelectorAll('details[open]'))if(other!==box)other.open=false;
+ box.open=true;
+ box.scrollIntoView({block:'start'})
+}
+function closeKitRow(button){
+ const box=button.closest('details');
+ if(box.dataset.examReturn)return rigMode(true);
+ box.open=false;box.querySelector('summary').focus({preventScroll:true});box.scrollIntoView({block:'center'})
+}
+// Reuse the shared limit fields and their original validation and read-only state.
+function arrangeKitLimits(){
+ const parent=el('rigLimits'),panel=el('limPanelBox'),stock=el('limStockBox'),fields=el('limPanelFields');
+ parent.replaceChildren(stock,panel);
+ for(const box of [panel,stock]){box.open=false;box.classList.remove('card')}
+ panel.querySelector('summary').outerHTML=kitSummary('面板与封顶','panelBrief',kitGlyph('stats'));
+ stock.querySelector('summary').outerHTML=kitSummary('证书与考试预算','stockBrief',kitGlyph('stock'));
+ panel.querySelector('p').textContent='基本值不含兵种、赋予等加成。考试保底填 0 表示没有，通过后结算一次并清零。';
+ const grid=document.createElement('div');
+ grid.className='kitStats';
+ grid.innerHTML='<small>属性</small><small>基本值</small><small>封顶</small><small>考试保底</small>';
+ names.forEach((n,i)=>{
+  const name=document.createElement('b');name.textContent=n;grid.append(name);
+  for(const [key,label] of [['Stat','基本值'],['Cap','封顶'],['Min','考试保底']]){
+   const field=el('lim'+key+i);
+   field.setAttribute('aria-label',n+label);grid.append(field)
+  }
+ });
+ fields.replaceChildren(grid);
+ el('limTier').closest('label').hidden=true;
+ el('limStockFields').querySelector('h3').remove();
+ stock.querySelector('p').textContent=isSharedActive(s)?'共享库存由队伍统一管理，请到「队伍 → 盘点库存」修改。':'普通职业每次报考消耗对应证书 1 张。未启用普通库存时仍可比较，无法确认普通考试。';
+ stock.querySelector('label b').textContent='启用普通证书库存';
+ stock.insertAdjacentHTML('beforeend','<div class="grid two">'+input('budget7','考试预算（次）',s.tickets,0,40)+input('elephant','战象兵专用证',wardrobe.k.elephant,0,999)+'</div>');
+ if(isSharedActive(s))el('elephant').readOnly=true;
+ for(const box of [panel,stock])box.insertAdjacentHTML('beforeend','<button class="secondary cta" onclick="closeKitRow(this)">完成设置</button>')
+}
+function kitBriefs(){
+ const k=progressDraft(),required=names.filter((_,i)=>el('need'+i).getAttribute('aria-pressed')==='true');
+ const brief=k.stage?[stages[k.stage],protagonistRoutes[k.route],'名声 '+(el('fame').value||'—')].join(' · '):'未设置篇章 · 仅比较配装';
+ const stock=el('limStock').checked?(isSharedActive(s)?'共享 · ':'')+['初','中','上','最上'].map((t,i)=>t+(el('limCount'+i).value||'—')).join(' / '):'普通证未启用';
+ const budget='预算 '+(el('budget7').value||'—')+' 次';
+ el('progressBrief').textContent=brief;
+ el('stockBrief').textContent=stock+' · '+budget;
+ el('examProgress').textContent=k.stage?brief:'先设置篇章与名声';
+ el('examBudget').textContent='证书库存 · '+budget;
+ el('examCounts').textContent=stock+' · 战象'+(el('elephant').value||'—');
+ el('panelBrief').textContent=el('limPanel').checked?'已启用 · '+names.filter((_,i)=>+el('limMin'+i).value>0).length+' 项考试保底':'未启用 · 可填写基本值与考试保底';
+ el('needBrief').textContent=(required.length?'必涨 '+required.join('、'):'不限必涨')+' · '+(names.some((_,i)=>+el('rw'+i).value!==s.weights[i])?'权重已调整':'沿用档案权重')
+}
+// Filter in place. The full set of checked qualifications must still reach readKit().
+function filterKitList(picker,reset=false){
+ const query=picker.querySelector('input').value.trim(),only=picker.querySelector('[data-only]').getAttribute('aria-pressed')==='true';
+ const rows=[...picker.querySelectorAll('[data-choice]')];
+ const kinds=[...new Set(rows.map(row=>row.dataset.choice))];
+ const group=picker.querySelector('.kitTypes');
+ if(!kinds.includes(picker.dataset.kind))picker.dataset.kind='';
+ if(reset||!picker.dataset.show)picker.dataset.show=10;
+ if(group.dataset.keys!==JSON.stringify(kinds)){
+  group.dataset.keys=JSON.stringify(kinds);
+  group.hidden=kinds.length<2;
+  group.innerHTML=['',...kinds].map(kind=>`<button type="button" data-kind="${txt(kind)}">${txt(kind||'全部')}</button>`).join('')
+ }
+ for(const b of group.children)b.setAttribute('aria-pressed',b.dataset.kind===picker.dataset.kind);
+ let count=0;
+ for(const row of rows){
+  const selected=row.matches('[aria-pressed=true]')||row.querySelector('button[aria-pressed=true],input[data-confirmed]:checked');
+  const match=(!only||selected)&&(!picker.dataset.kind||row.dataset.choice===picker.dataset.kind)&&row.textContent.includes(query);
+  row.hidden=!match||++count>Number(picker.dataset.show)
+ }
+ const more=picker.querySelector('[data-more]'),empty=picker.querySelector('.kitEmpty');
+ const left=count-picker.dataset.show;
+ more.hidden=left<=0;more.textContent='显示更多（余 '+Math.max(0,left)+'）';
+ empty.hidden=count>0||!rows.length;
+ empty.textContent=only?'未找到已选项，试试关闭筛选。':'没有匹配项，试试其他名称或分类。';
+ picker.querySelector('.kitFind').hidden=!rows.length;
+ picker.querySelector('.kitFoot').hidden=!rows.length
 }
 function drawJobs(){
- const k=wardrobe.k,query=el('jobQuery').value.trim(),only=el('ownedOnly').getAttribute('aria-pressed')==='true';
- el('licenseCount').textContent='已取得职业 · '+k.jobs.length;
- const groups=new Map();
+ const k=wardrobe.k,active=current(s).job;
+ el('jobBrief').textContent=k.jobs.length+' 个 · '+[active,...k.jobs.filter(i=>i!==active)].slice(0,3).map(i=>catalog.jobs[i].name).join('、')+(k.jobs.length>3?' 等':'');
+ const buttons=[];
  catalog.jobs.forEach((j,i)=>{
   const owned=k.jobs.includes(i);
   if(!owned&&j.certificate===5&&[1,2].includes(+el('stage').value)&&
      (+el('protagonist').value!==4||catalog.units[s.unit].portrait!=='U006'))return;
-  if(!j.name.includes(query)||only&&!owned||!owned&&!allowedJob(j,+el('stage').value))return;
-  if(!groups.has(j.tier))groups.set(j.tier,[]);
-  groups.get(j.tier).push('<button id="own'+i+'" '+(current(s).job===i?'disabled':'')+' aria-pressed="'+owned+'" onclick="ownJob('+i+')">'+jobIcon(j)+(owned?'✓ ':'')+txt(j.name)+'</button>')
+  if(!owned&&!allowedJob(j,+el('stage').value))return;
+  buttons.push(`<button data-choice="${txt(j.tier)}" id="own${i}" ${active===i?'disabled':''} aria-pressed="${owned}" onclick="ownJob(${i})">
+   ${jobIcon(j)}<span>${txt(j.name)}<small>${active===i?'当前职业':txt(j.tier)}</small></span></button>`)
  });
- el('jobShelf').innerHTML=[...groups].map(([tier,btns])=>'<small>'+tier+'</small><div>'+btns.join('')+'</div>').join('')||'<p>没有匹配的职业</p>'
+ el('jobShelf').innerHTML=buttons.join('');
+ filterKitList(el('jobShelf').closest('.kitPicker'))
 }
 function ownJob(i){
  const k=wardrobe.k;
@@ -108,14 +246,20 @@ function drawMounts(){
  const k=progressDraft(),all=mountList(),allowed=a=>mountAllowed(a,s.unit,k);
  const equipped=current(s,k),count=all.filter(a=>allowed(a)&&k.mounts.some(m=>m.id===a.id)).length;
  el('activeGear').textContent=description(equipped);
- el('beastCount').textContent='可用坐骑 · '+count+(restrictMounts(k)?'　普通坐骑无成长加成':'　友好度 0–5');
- el('mountRule').textContent=mountHint(k,s.unit);
- el('beastShelf').innerHTML=catalog.units[s.unit].footOnly?'<p>该角色仅支持步行职业。</p>':all.map((a,i)=>{
+ const foot=catalog.units[s.unit].footOnly;
+ const selected=all.filter(a=>allowed(a)&&k.mounts.some(m=>m.id===a.id));
+ el('mountBrief').textContent=foot?'仅限步行职业':(count?count+' 个 · '+selected.slice(0,2).map(a=>a.name+' ('+k.mounts.find(m=>m.id===a.id).bond+')').join('、')+(count>2?' 等':''):'尚未选择')+
+  (restrictMounts(k)?' · 普通坐骑无成长加成':count?'':' · 可设置友好度');
+ el('mountRule').textContent=foot?'该角色仅支持步行职业。':mountHint(k,s.unit);
+ el('beastShelf').innerHTML=foot?'':all.map((a,i)=>{
   if(!allowed(a))return '';
   const m=k.mounts.find(x=>x.id===a.id);
-  return '<div><button id="beast'+i+'" aria-pressed="'+!!m+'" '+(equipped.animal===a.id?'disabled':'')+' onclick="ownMount('+i+')">'+(m?'✓ ':'')+txt(a.name)+'<small>'+a.type+'</small></button>'+
-   (m?'<select id="bond7-'+i+'" aria-label="'+txt(a.name)+'友好度" onchange="setBond('+i+',this.value)">'+[0,1,2,3,4,5].map(v=>'<option '+(v===m.bond?'selected':'')+'>'+v+'</option>').join('')+'</select>':'')+'</div>'
- }).join('')
+  return `<div data-choice="${txt(a.type)}">
+   <button id="beast${i}" aria-pressed="${!!m}" ${equipped.animal===a.id?'disabled':''} onclick="ownMount(${i})">
+    <span>${txt(a.name)}<small>${txt(a.type)}${equipped.animal===a.id?' · 当前装备':''}</small></span></button>
+   ${m?`<select id="bond7-${i}" aria-label="${txt(a.name)}友好度" onchange="setBond(${i},this.value)">${[0,1,2,3,4,5].map(v=>`<option value="${v}" ${v===m.bond?'selected':''}>友好度 ${v}</option>`).join('')}</select>`:''}</div>`
+ }).join('');
+ filterKitList(el('beastShelf').closest('.kitPicker'))
 }
 function ownMount(i){
  const k=wardrobe.k,a=mountList()[i],{id}=a,progress=progressDraft();
@@ -126,27 +270,45 @@ function ownMount(i){
 function setBond(i,value){
  const a=mountList()[i];
  if(!mountAllowed(a,s.unit,progressDraft()))return;
- wardrobe.k.mounts.find(x=>x.id===a.id).bond=+value;clearRanks()
+ wardrobe.k.mounts.find(x=>x.id===a.id).bond=+value;clearRanks();drawMounts()
 }
 function needStat(b){
- b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');clearRanks()
+ const on=b.getAttribute('aria-pressed')!=='true';
+ b.setAttribute('aria-pressed',on);b.textContent=on?'✓ 必涨':'不限';clearRanks()
 }
 function invalidateExam(){
  wardrobe.exam=null;el('receipt').innerHTML=''
 }
 function clearRanks(){
  activeId++;wardrobe.report=null;invalidateExam();el('fitCount').textContent='待更新';
- el('ranked').innerHTML='<p class="hint">条件已修改，请重新比较。</p>';el('kitNote').textContent=''
+ el('ranked').innerHTML='';el('kitNote').textContent='';kitBriefs()
 }
 function kitChanged(e){
- if(e.target.id==='jobQuery')return;
+ if(e.target.hasAttribute('data-filter'))return;
  clearRanks();
  if(e.target.id==='fame'){updateProgress();examChoices()}
 }
+function editKit(row){
+ el('rigModes').append(el('examMode'));
+ for(const box of el('rig').querySelectorAll('[data-exam-return]')){
+  delete box.dataset.examReturn;box.querySelector('.cta').textContent='完成设置'
+ }
+ if(!el('takeExam').hidden&&['resources','limStockBox'].includes(row)){
+  el(row).dataset.examReturn='true';el(row).querySelector('.cta').textContent='返回资格考试'
+ }
+ el('kitTitle').textContent='我的配装';
+ el('rig').hidden=el('examMode').hidden=false;
+ el('takeExam').hidden=el('freeResults').hidden=el('editMode').hidden=true;
+ if(row)openKitRow(el(row));
+ else el('rigModes').scrollIntoView({block:'start'})
+}
 function rigMode(exam){
+ if(!el('rig'))return;
+ el('kitTitle').textContent=exam?'资格考试':'配装对比';
+ if(!exam)el('rankLinks').append(el('examMode'));
+ el('rig').hidden=true;el('examMode').hidden=exam;
+ el('editMode').hidden=false;
  el('takeExam').hidden=!exam;el('freeResults').hidden=exam;
- el('examMode').setAttribute('aria-pressed',exam);el('freeMode').setAttribute('aria-pressed',!exam);
- if(exam)examChoices();
  el('rigModes').scrollIntoView({block:'start'})
 }
 function outfitInput(k){
@@ -168,32 +330,71 @@ async function saveKit(){
   const p=readKit();await rpc('outfits',p);
   if(id!==activeId||savingAction)return;
   if(await commitAction(kitState(p),'保存可用清单前',false)){go(7);toast('已保存清单与规划条件')}
- }catch(e){if(id===activeId)el('kitNote').textContent=e.message}
+ }catch(e){if(id===activeId)kitError(e.message)}
 }
 async function rankKit(scroll){
  const id=++activeId;
  try{
-  const p=readKit(),r=await rpc('outfits',p);
+  const p=readKit(),cached=wardrobe.report;
+  if(cached&&JSON.stringify(cached.p)===JSON.stringify(p)){
+   if(scroll)rigMode(false);
+   return
+  }
+  const r=await rpc('outfits',p);
   if(id!==activeId)return;
   wardrobe.report={p,rows:r.rows};paintRanks();
-  if(scroll)rigMode(false)
- }catch(e){if(id===activeId)el('kitNote').textContent=e.message}
+  if(scroll&&!el('rig').hidden)rigMode(false)
+ }catch(e){if(id===activeId)kitError(e.message)}
+}
+function kitError(message){
+ const invalid=[...el('rig').querySelectorAll('input[type=number]:enabled')].find(b=>!b.value||!b.validity.valid||
+  (b.id.startsWith('limMin')||b.id.startsWith('limStat'))&&+b.value>+el('limCap'+b.id.slice(-1)).value);
+ if(invalid){
+  editKit(invalid.closest('details')?.id);
+  invalid.focus({preventScroll:true});invalid.scrollIntoView({block:'center'});toast(message)
+ }
+ const note=el('rig').hidden?el('receipt'):el('kitNote');
+ note.textContent=message;
+ if(!invalid)note.scrollIntoView({block:'center'})
+}
+function fitDetails(o){
+ const end=o.end?'<th>最终</th>':'';
+ return `<table class="kitTable"><thead><tr><th>属性</th><th>成长率</th><th>下一级</th><th>累计</th>${end}</tr></thead>
+  <tbody>${names.map((n,j)=>`<tr><th scope="row">${n}</th><td>${o.config.rates[j]}%</td><td>${o.first.gains[j]?'+'+o.first.gains[j]:'—'}</td><td>${o.total[j]?'+'+o.total[j]:'—'}</td>${o.end?'<td>'+o.end[j]+'</td>':''}</tr>`).join('')}</tbody></table>
+  ${o.config.bonus?'<small>'+skillNames[o.config.bonus]+'</small>':''}`
 }
 function paintRanks(){
  const report=wardrobe.report;if(!report)return;
- const {p,rows}=report,base=rows.find(x=>x.active),filter=el('gearFilter').selectedIndex,key=['score','items','points'][el('gearSort').selectedIndex];
- const list=rows.filter(o=>o.valid&&(!filter||[false,!!o.config.animal,!o.config.animal,o.config.job===p.current.job][filter])).sort((a,b)=>b[key]-a[key]);
+ const {p,rows}=report,base=rows.find(x=>x.active),filter=el('gearFilter').selectedIndex,sort=el('gearSort').selectedIndex;
+ const key=['score','items','points'][sort],unit=['分','项次','点'][sort];
+ const list=rows.map((o,idx)=>({o,idx})).filter(({o})=>o.valid&&(!filter||[false,!!o.config.animal,!o.config.animal,o.config.job===p.current.job][filter])).sort((a,b)=>b.o[key]-a.o[key]);
  el('fitCount').textContent=list.length+' / '+rows.length+' 组';
- const delta=n=>(n>0?'+':'')+n;
- const info='<p class="hint">固定配置连升 '+p.kit.levels+' 级 · 当前 '+base.score+' 分'+(base.valid?'':'（未达标）')+' · 全程不考试、不扣证。'+(p.kit.stage>=3?'第三部无保底。':'')+'仅当前配置沿用手填修正，其他配置按资料计算。</p>';
- el('ranked').innerHTML=info+(!list.length?'<div class="note">没有符合要求的组合，请核对清单、筛选或每级目标。</div>':list.map((o,i)=>{
-  const c=o.config,idx=rows.indexOf(o);
-  return '<article class="kitCard"><div class="line"><b>'+txt(description(c))+'</b><span class="badge">'+(o.active?'当前':i===0?'首选':'第 '+(i+1)+' 名')+'</span></div>'+
-   '<div class="kitScore"><b>'+o.score+' 分</b><span>'+delta(o.score-base.score)+' 分</span><span>'+o.items+' 项次</span><span>+'+o.points+' 点</span></div>'+
-   '<small>下一级　'+fmt(o.first.gains)+'</small><details><summary>成长率与累计收益</summary><p>'+names.map((n,j)=>n+' '+c.rates[j]+'%').join('　')+'</p>'+
-   (c.bonus?'<small>'+skillNames[c.bonus]+'</small>':'')+'<p>累计　'+fmt(o.total)+'</p>'+(o.end?'<p>最终　'+names.map((n,j)=>n+' '+o.end[j]).join('　')+'</p>':'')+'</details>'+
-   '<button class="secondary cta" data-fit="'+idx+'" onclick="useOutfit('+idx+')">'+(o.active?'保持当前配置':'采用此配装')+'</button></article>'
- }).join(''))
+ el('activeGear').textContent='当前 '+description(p.current)+' · '+base[key]+' '+unit+(base.valid?'':'（未达标）');
+ el('ranked').innerHTML=`<p class="hint">固定配装连升 ${p.kit.levels} 级，全程不考试、不扣证。${p.kit.stage>=3?'第三部无保底。':''}仅当前配装沿用手填修正。</p>`+
+  (!list.length?'<p class="note">没有符合条件的组合。请放宽筛选或调整每级目标。</p>':'');
+ const more=document.createElement('button');
+ more.id='moreFits';more.className='secondary cta';
+ el('ranked').append(more);
+ let offset=0;
+ function showFits(){
+  const next=list.slice(offset,offset+5).map(({o,idx},pos)=>{
+   const i=offset+pos;
+   const c=o.config,delta=o[key]-base[key];
+   const compare=o.active?'当前配装':delta?'比当前 '+(delta>0?'+':'')+delta+' '+unit:'与当前相同';
+   const gain=o.first.gains.map((v,j)=>v?`<span>${names[j]} +${v}</span>`:'').join('');
+   return `<article class="kitCard">
+    <div class="kitName">${jobIcon(catalog.jobs[c.job])}<b>${txt(description(c))}</b><span class="badge">${i?'第 '+(i+1)+' 名':'首选'}</span></div>
+    <div class="kitScore"><b>${o[key]} ${unit}</b><strong>${compare}</strong><small>${[o.score+' 分',o.items+' 项次','+'+o.points+' 点'].filter((_,j)=>j!==sort).join(' · ')}</small></div>
+    <div class="kitGain"><small>下一级</small>${gain||'未涨点'}</div>
+    <details ontoggle="if(this.isConnected&&this.open&&!this.querySelector('table'))this.insertAdjacentHTML('beforeend',fitDetails(wardrobe.report.rows[${idx}]))"><summary>成长率与累计收益</summary></details>
+    <button class="${i?'secondary':'primary'} cta" data-fit="${idx}" onclick="useOutfit(${idx})">${o.active?'保持当前配置':'采用此配装'}</button>
+   </article>`
+  }).join('');
+  more.insertAdjacentHTML('beforebegin',next);
+  offset+=5;
+  if(offset>=list.length)more.remove();else more.textContent='更多方案（余 '+(list.length-offset)+'）'
+ }
+ more.onclick=showFits;showFits()
 }
 async function useOutfit(idx){
  if(savingAction||wardrobe.profile!==s||!wardrobe.report)return;
@@ -221,7 +422,7 @@ async function nextOutfit(id,profile){
 
 function examChoices(){
  const stage=+el('stage').value,fame=+el('fame').value;
- el('testJob').innerHTML='<option value="">'+(stage?'选择游戏中可报考的职业':'请先在上方选择篇章')+'</option>'+
+ el('testJob').innerHTML='<option value="">'+(stage?'选择游戏中可报考的职业':'请先设置篇章')+'</option>'+
   catalog.jobs.map((j,i)=>{
    const tier=j.certificate;
    if(jobBlock(j,progressDraft())||!stage||tier<0||wardrobe.k.jobs.includes(i)||!allowedJob(j,stage)||
@@ -235,7 +436,7 @@ function examLevelTip(tier){
  const tip=tiers[tier]+'考试基准 Lv.'+base+'。';
  if(gap<=0)return tip+'已达基准，仍须核对游戏通过率。';
  const ceiling=[100,50,32,18,8,2][gap]??0;
- return tip+'提前 '+gap+' 级，通过率上限 '+ceiling+'%。'
+ return tip+'提前 '+gap+' 级，参考上限 '+ceiling+'%。请以游戏显示为准。'
 }
 function examRules(){
  invalidateExam();
@@ -261,10 +462,10 @@ async function reviewExam(){
   const score=n=>n==null?'无达标方案':n+' 分';
   const impact='<p>已有配装最高分 · 不考 '+score(preview.now)+'<br>考过 '+score(preview.afterPass)+'　未过 '+score(preview.afterFail)+'</p>';
   const gain=p.limits?.stats?p.limits.minimums.map((v,i)=>Math.max(0,v-p.limits.stats[i])):null;
-  el('receipt').innerHTML='<div class="goalStep"><b>'+txt(catalog.jobs[e.job].name)+' · '+(e.chance>=e.threshold?'预计通过':'预计未通过')+'</b><p>'+seedSource()+' · 合格率 '+e.chance+'% · 门槛 '+e.threshold+'%</p><p>'+(gain?'通过后补正　'+fmt(gain):'未启用面板补正')+'</p>'+impact+'<small>请按实机结果确认。确认后保存清单、扣除资源并重新比较。</small></div>'+
+  el('receipt').innerHTML='<div class="goalStep"><b>'+txt(catalog.jobs[e.job].name)+' · '+(e.chance>=e.threshold?'预计通过':'预计未通过')+'</b><p>'+seedSource()+' · 填写合格率 '+e.chance+'% · 门槛 '+e.threshold+'%</p><p>'+(gain?'通过后补正　'+fmt(gain):'未启用面板补正')+'</p>'+impact+'<small>请按实机结果确认。确认后保存清单、扣除资源并重新比较。</small></div>'+
    '<div class="grid two"><button id="reject7" onclick="finishExam(false)">实机未通过</button><button class="primary" id="pass7" onclick="finishExam(true)">实机已通过</button></div>';
   el('receipt').scrollIntoView({block:'center'})
- }catch(e){if(id===activeId)el('receipt').textContent=e.message}
+ }catch(e){if(id===activeId)kitError(e.message)}
 }
 async function finishExam(passed){
  const p=wardrobe.exam;
@@ -332,13 +533,15 @@ function updateProgress(){
   const name=txt(j.name)+(s.atlasExcluded?.includes(j.code)?'（已排除）':'');
   const transferable=k.stage>0&&k.stage<=2&&j.certificate===2&&localUnlockBlocked(j,k)&&!questUnlocked(j,k,atlasLog(s));
   const inherited=transferable?'<label class="check7"><input type="checkbox" data-inherited="'+i+'" '+(k.inherited?.includes(i)?'checked':'')+' onchange="setAccess(this,\'inherited\','+i+')">已从其他主角继承解锁</label>':'';
-  if(block&&!transferable){locked.push(name+' · '+block+(task?' · '+txt(task):''));return}
-  parts.push('<div class="accessItem"><label class="check7"><input type="checkbox" data-confirmed="'+i+'" '+(block?'disabled':k.confirmed?.includes(i)?'checked':'')+' onchange="setAccess(this,\'confirmed\','+i+')">'+jobIcon(j)+name+' · '+txt(j.tier)+'</label>'+
+  if(block&&!transferable){locked.push('<small data-choice="受限">'+jobIcon(j)+name+' · '+block+(task?' · '+txt(task):'')+'</small>');return}
+  parts.push('<div class="accessItem" data-choice="'+(block?'受限':'可核实')+'"><label class="check7"><input type="checkbox" data-confirmed="'+i+'" '+(block?'disabled':k.confirmed?.includes(i)?'checked':'')+' onchange="setAccess(this,\'confirmed\','+i+')">'+jobIcon(j)+name+' · '+txt(j.tier)+'</label>'+
    (task?'<small>'+txt(task)+'</small>':'')+inherited+(block?'<small>'+block+'</small>':'')+'</div>')
  });
- el('accessJobs').innerHTML=parts.join('')||'<p class="hint">当前无可追加职业，请核对篇章与名声。</p>';
- el('accessLocked').innerHTML=locked.map(t=>'<small>'+t+'</small>').join('');
- el('accessCount').textContent='已核实可报考 · '+el('accessJobs').querySelectorAll('[data-confirmed]:checked').length;
+ el('accessJobs').innerHTML=parts.join('');
+ el('accessLocked').innerHTML=locked.join('');
+ const checked=el('accessJobs').querySelectorAll('[data-confirmed]:checked').length;
+ el('accessBrief').textContent=k.stage?'已核实 '+checked+' 个 · 仅用于试算与培养':'请先设置篇章与名声';
+ filterKitList(el('accessJobs').closest('.kitPicker'))
 }
 function setAccess(box,key,i){
  const k=wardrobe.k;

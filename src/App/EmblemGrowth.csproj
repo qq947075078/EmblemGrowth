@@ -13,8 +13,8 @@
     <OutputType>Exe</OutputType>
     <ApplicationTitle>纹章助手</ApplicationTitle>
     <ApplicationId>studio.emblem.growth</ApplicationId>
-    <ApplicationDisplayVersion>1.24.0</ApplicationDisplayVersion>
-    <ApplicationVersion>61</ApplicationVersion>
+    <ApplicationDisplayVersion>1.25.0</ApplicationDisplayVersion>
+    <ApplicationVersion>62</ApplicationVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <AndroidUseSharedRuntime>false</AndroidUseSharedRuntime>

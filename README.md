@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 本地种子反解、手动与自动规划、全队培养与可选 AI 规划**
 *Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
-[![Version](https://img.shields.io/badge/Version-v1.24.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.25.0-166653?style=flat-square)](#)
 [![Code License: MIT](https://img.shields.io/badge/Code%20License-MIT-166653?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
@@ -35,6 +35,12 @@
 | --- | --- |
 | [EmblemGrowth-1.23.1-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-universal.apk) | **推荐离线版**。无需联网，可在手机上计算成长和培养路线。 |
 | [EmblemGrowth-1.23.1-ai-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-ai-universal.apk) | **可选 AI 版**。支持用自然语言规划和追问，需自行配置兼容服务，发送请求可能产生费用。 |
+
+## v1.25.0 · P43 成长规划配装页（本地版）
+
+在「凹点 → 工具 → 配装」登记已取得职业和可用坐骑。按名称、分类或已选状态查找，设置连续升级数后点「零消耗比较」。方案卡会按所选排序指标对比当前配装，展开可逐项核对成长率和累计涨点。
+
+需要报考时，点右上角「资格考试」核对篇章、库存及合格率。完成选择只更新本页草稿，离开页面前点「保存清单」。详见 [P43 开发与验收](docs/开发与验收_P43.md)。
 
 ## v1.24.0 · P42 相册选图与金翼剑图标（本地版）
 
@@ -73,7 +79,7 @@
 
 ## v1.21.4 · P36 第一部坐骑与考试等级（本地版）
 
-在「凹点 → 工具 → 配装 → 篇章、考试与证书库存」选择第一部和主角路线。迪托利希、赛奥朵拉、蕾达篇保留骑乘职业本身的成长，普通坐骑不再额外加成。旧配装和友好度会保留。资格考试会显示各阶基准等级及提前考试的通过率上限。详见 [P36 规则与验收](docs/开发与验收_P36.md)。
+在「凹点 → 工具 → 配装 → 篇章与名声」选择第一部和主角路线。迪托利希、赛奥朵拉、蕾达篇保留骑乘职业本身的成长，普通坐骑不再额外加成。旧配装和友好度会保留。资格考试会显示各阶基准等级及提前考试的通过率上限。详见 [P36 规则与验收](docs/开发与验收_P36.md)。
 
 ## v1.21.3 · P35 种子核对进度
 

@@ -128,6 +128,94 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
+  if(process.argv.includes('--outfit-ui')){
+   const disk=()=>db.prepare('SELECT data FROM saves WHERE id=1').get().data;
+   const original=disk();
+   const before=await page.evaluate(()=>{
+    Object.assign(s,{seed:1266728945,verified:true,goal:null,tickets:4,base:15,
+     kit:{...draftKit(),levels:3,stage:1,route:1,fame:7,jobs:[6,12,13],
+      mounts:mountList().filter(m=>m.type==='马').slice(0,3).map((m,i)=>({id:m.id,bond:i+1}))},
+     limits:{stock:[15,15,10,0],tier:1,stats:[39,25,13,22,25,15,11,20,27],caps:names.map(()=>99),minimums:zero()}});
+    go(7);return clone(s)
+   });
+   const snap=async label=>{
+    await check('p43-'+label);
+    assert.deepEqual(await page.evaluate(()=>[...el('kitView').querySelectorAll('summary,input,select,button')].filter(b=>{
+     const target=b.matches('[type=checkbox]')?b.closest('label'):b;
+     if(!target.checkVisibility())return false;
+     const rect=target.getBoundingClientRect();
+     return rect.height>0&&(rect.right>innerWidth+1||rect.left<0||rect.height<44)
+    }).map(b=>b.id||b.textContent.slice(0,18))),[],label+' touch targets')
+   };
+   await page.waitForFunction(()=>wardrobe.report?.rows.length>5);
+   assert.equal(await page.locator('#rig details[open]').count(),0);
+   assert(await page.evaluate(()=>el('rankKit').getBoundingClientRect().bottom<el('nav').getBoundingClientRect().top));
+   await snap('kit');
+   await page.click('#licenseCount');await snap('jobs');
+   assert.equal(await page.locator('#jobShelf button:visible').count(),10);
+   await page.click('#licenses [data-more]');
+   assert(await page.locator('#jobShelf button:visible').count()>10);
+   await page.click('#ownedOnly');
+   assert.equal(await page.locator('#jobShelf button:visible').count(),3);
+   assert(await page.isDisabled('#own6'));
+   await page.fill('#jobQuery','战车');assert.equal(await page.locator('#jobShelf button:visible').count(),1);
+   await page.fill('#jobQuery','无匹配');assert(await page.isVisible('#licenses .kitEmpty'));
+   await page.fill('#jobQuery','');await page.click('#ownedOnly');
+   assert(await page.evaluate(()=>!!wardrobe.report));
+   await page.click('#beastCount');await page.click('#beasts [data-kind="马"]');
+   assert.equal(await page.locator('#rig details[open]').count(),1);
+   await page.click('#beastOnly');
+   assert.equal(await page.locator('#beastShelf button:visible').count(),3);
+   await page.locator('#beastShelf select:visible').first().selectOption('5');
+   assert.equal(await page.evaluate(()=>readKit().kit.mounts[0].bond),5);await snap('mount');
+   await page.click('#rigOptions summary');
+   await page.click('#need1');await page.fill('#rw1','8');
+   assert.deepEqual(await page.evaluate(()=>[readKit().kit.required,readKit().weights[1]]),[[1],8]);
+   await snap('weights');await page.click('#need1');
+   await page.click('#accessCount');
+   await page.locator('#accessJobs input[data-confirmed]:enabled:visible').first().check();
+   await page.click('#accessOnly');await snap('qualifications');
+   await page.fill('#accessQuery','完全不匹配');
+   assert.equal(await page.evaluate(()=>readKit().kit.confirmed.length),1);
+   await page.fill('#accessQuery','');await page.click('#accessOnly');
+   await page.click('#access [data-kind="受限"]');await snap('locked');
+   await page.click('#limPanelBox summary');await snap('panel');
+   assert.deepEqual(await page.evaluate(()=>readKit().limits),before.limits);
+   await page.fill('#limMin1','100');await page.click('#limStockBox summary');await page.click('#rankKit');
+   assert(await page.isVisible('#limMin1'));assert.match(await page.innerText('#kitNote'),/封顶/);
+   await page.fill('#limMin1','10');await page.click('#limStockBox summary');
+   await page.uncheck('#limStock');assert(!await page.isVisible('#limCount1'));
+   await page.check('#limStock');assert.equal(await page.inputValue('#limCount1'),'15');
+   await page.fill('#limCount1','12');await page.waitForSelector('#toast',{state:'hidden'});
+   await snap('stock');await page.click('#rankKit');await page.waitForSelector('#moreFits');
+   assert.equal(await page.locator('[data-fit]').count(),5);
+   assert.equal(await page.locator('[data-fit]:visible').count(),5);
+   await page.click('#moreFits');assert(await page.locator('[data-fit]:visible').count()>5);
+   await page.selectOption('#gearSort','2');await page.locator('.kitCard summary').first().click();
+   await page.waitForSelector('.kitTable');assert.equal(await page.locator('.kitTable tbody tr').count(),9);
+   await page.evaluate(()=>el('rigModes').scrollIntoView());await snap('ranks');
+   await page.click('#examMode');await page.selectOption('#testJob','9');await page.fill('#chance7','80');
+   await page.check('#eligible7');await page.click('#examStock');
+   assert(await page.isVisible('#limCount1'));await page.click('#limStockBox .cta');
+   assert.equal(await page.inputValue('#chance7'),'80');assert(await page.isChecked('#eligible7'));
+   await page.click('#review7');await page.waitForSelector('#pass7');await snap('exam');
+   await page.click('#examProgress');await page.click('#resources .cta');assert(await page.isVisible('#pass7'));
+   await page.click('#editMode');await page.evaluate(()=>openKitRow(el('resources')));await snap('progress');
+   await page.setViewportSize({width:320,height:568});
+   await page.evaluate(()=>{document.body.classList.add('night');scrollTo(0,0)});
+   await snap('night');await page.click('#licenseCount');await snap('night-jobs');
+   await page.click('#limPanelBox summary');await snap('night-panel');
+   await page.click('#rankKit');await page.waitForSelector('[data-fit]');await snap('night-ranks');
+   assert.deepEqual(await page.evaluate(()=>s),before);
+   assert.equal(disk(),original);
+   await page.click('#editMode');await page.click('#saveKit');
+   await page.waitForFunction(()=>!savingAction&&s.weights[1]===8);
+   await page.reload();await page.waitForSelector('#nextButton');await page.evaluate(()=>go(7));
+   assert.deepEqual(await page.evaluate(()=>[s.kit.mounts[0].bond,s.kit.confirmed.length,s.limits.stock[1],s.limits.minimums[1],s.weights[1]]),[5,1,12,10,8]);
+   assert.deepEqual(errors,[]);
+   console.log('PASS P43 drafts, filters, paging, touch targets, limits, exam preview, sorting, details, night mode, save and SQLite reload');
+   return
+  }
   if(process.argv.includes('--gallery')){
    // Only the Android picker is simulated. Decode, recognition, sorting and storage use the app.
    const photos=await page.evaluate(()=>[15,14].map(level=>{
@@ -558,7 +646,7 @@ const run=async()=>{
      assert.deepEqual(result.actual.rates,portrait===owner?result.rates:result.bare)
     }
    }
-   await page.evaluate(()=>go(7));await page.waitForSelector('[data-fit]');
+   await page.evaluate(()=>go(7));await page.waitForSelector('[data-fit]',{state:'attached'});
    assert.deepEqual(await page.evaluate(()=>wardrobe.report.rows.map(r=>r.config.animal)),['']);
    await page.click('#resources > summary');
    const shelf=page.locator('#beastShelf button:visible:enabled');
@@ -566,8 +654,8 @@ const run=async()=>{
    await page.selectOption('#protagonist',{label:'凯伊篇'});
    assert.notEqual(await page.textContent('#beastCount'),locked);
    await page.click('#beastCount');assert(await shelf.count()>0);
-   await page.selectOption('#protagonist',{label:'迪托利希篇'});
-   assert.equal(await page.textContent('#beastCount'),locked);
+   await page.click('#resources > summary');await page.selectOption('#protagonist',{label:'迪托利希篇'});
+   await page.click('#beastCount');assert.equal(await page.textContent('#beastCount'),locked);
    assert.equal(await shelf.count(),0);
    await page.click('#examMode');
    for(const [tier,level] of [[1,20],[2,35]]){
@@ -576,7 +664,7 @@ const run=async()=>{
     await page.selectOption('#testJob',value);
     assert.match(await page.innerText('#examRules'),new RegExp('\\b'+level+'\\b'))
    }
-   await page.click('#saveKit');await page.waitForFunction(()=>!savingAction&&el('toast').textContent.includes('已保存'));
+   await page.click('#editMode');await page.click('#saveKit');await page.waitForFunction(()=>!savingAction&&el('toast').textContent.includes('已保存'));
    await checkSaved();
    await page.evaluate(()=>{go(2);openProgressSync()});
    const horses=()=>page.locator('#syncAnimal').evaluate(select=>[...select.options].filter(o=>
@@ -670,7 +758,7 @@ const run=async()=>{
     s.limits={stats:zero(),caps:names.map(()=>99),stock:[0,2,0,0],minimums:zero(),tier:1};go(7)
    });
    const exam=async button=>{
-    await page.waitForSelector('[data-fit]');await page.click('#examMode');
+    await page.waitForSelector('[data-fit]',{state:'attached'});await page.click('#examMode');
     await page.selectOption('#testJob','9');await page.fill('#chance7','100');
     await page.check('#eligible7');await page.click('#review7');await page.waitForSelector('#pass7');
     await checkTrial(22,'待核对 1/2');
@@ -1866,7 +1954,8 @@ const run=async()=>{
   await page.evaluate(async()=>{
    s=fresh(true);s.seed=1266728945;s.verified=true;archive={index:0,files:[s]};rememberUnit();await save();applyTheme();go(4)
   });
-  await click('规划');await click('配装');await page.waitForSelector('[data-fit]');
+  await click('规划');await click('配装');await page.waitForSelector('[data-fit]',{state:'attached'});
+  await page.click('#licenseCount');
   assert.equal(await page.locator('[data-fit]').count(),1);
   assert.equal(await page.locator('#own15').count(),0);
   await page.fill('#jobQuery','轻骑');await page.click('#own12');
@@ -1874,8 +1963,8 @@ const run=async()=>{
   await page.fill('#jobQuery','');await page.click('#ownedOnly');
   await page.click('#beastCount');
   const horse=await page.evaluate(()=>mountList().findIndex(m=>m.type==='马'));
-  await page.click('#beast'+horse);await page.selectOption('#bond7-'+horse,'5');
-  await page.fill('#rigLevels','3');await page.evaluate(()=>scrollTo(0,0));await check('p7-kit');
+  await page.locator('#beasts [data-kind="马"]').click();await page.click('#beast'+horse);await page.selectOption('#bond7-'+horse,'5');
+  await page.click('#beasts .kitFoot .secondary');await page.fill('#rigLevels','3');await page.evaluate(()=>scrollTo(0,0));await check('p7-kit');
   await page.click('#rankKit');await page.waitForSelector('[data-fit]');
   assert.equal(await page.locator('[data-fit]').count(),5);
   await check('p7-rank');
@@ -1891,14 +1980,14 @@ const run=async()=>{
   assert.match(await page.innerText('#next'),/保持/);
   await click('撤回上一步');await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.evaluate(()=>[s.seed,current(s).job,s.goal.index]),[1266728945,6,0]);
-  await click('凹点');await page.click('#endGoal');await page.waitForSelector('[data-fit]');
+  await click('凹点');await page.click('#endGoal');await page.waitForSelector('[data-fit]',{state:'attached'});
   await page.click('#resources summary');await page.selectOption('#stage','1');await page.fill('#fame','5');
   await page.click('#limPanelBox summary');await page.check('#limPanel');
   await page.fill('#limMin1','10');
   await page.click('#limStockBox summary');await page.check('#limStock');await page.fill('#limCount1','2');
   await page.click('#saveKit');await page.waitForFunction(()=>s.kit.stage===1&&!savingAction);
   await page.reload();await page.waitForSelector('#nextButton');await click('凹点');await click('配装');
-  await page.waitForSelector('[data-fit]');assert.equal(await page.locator('[data-fit]').count(),5);
+  await page.waitForSelector('[data-fit]',{state:'attached'});assert.equal(await page.locator('[data-fit]').count(),5);
   await page.click('#examMode');
   assert.equal(await page.locator('#testJob option[value="12"],#testJob option[value="15"],#testJob option[value="35"]').count(),0);
   await page.selectOption('#testJob','9');await page.fill('#chance7','100');

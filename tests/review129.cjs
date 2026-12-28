@@ -1039,7 +1039,7 @@ async function run(){
    await page.evaluate(()=>{
     openOcrImporter();
     const f={fileName:'a',duplicate:true,hasLowConfidence:true,warnings:[],gainConfidences:Array(9).fill(70)};
-    ocrBatchState={profileId:s.id,report:{batchWarnings:[]},frameMap:{a:f,b:{...f,mixedUnit:true}},cropMap:{},
+    ocrBatchState={profileId:s.id,report:{batchWarnings:[]},frameMap:{a:f,b:{...f,mixedUnit:true}},cropMap:{},photos:{},
      edits:['a','b'].map((id,i)=>({id,levelBefore:i?null:5,selected:true,gains:zero(),panel:null,inferred:!i}))};
     renderOcrPreview()
    });

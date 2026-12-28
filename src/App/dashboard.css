@@ -159,28 +159,105 @@ body #target .must button[aria-pressed=true] small{color:#ffe3a3}
 .goalStep{padding:10px;margin:8px 0;border-radius:10px;background:var(--wash);font-size:14px}
 .goalStep small{color:var(--brass);display:block}
 
-.shelf,#beastShelf{max-height:min(36vh,300px);overflow:auto;overscroll-behavior:contain;margin:8px 0;padding:2px}
-.shelf>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr));gap:6px;margin:6px 0 12px}
-.shelf button,#beastShelf button{padding:9px 5px;font-size:14px;line-height:1.25;background:var(--wash);color:var(--leaf);border:1px solid var(--line)}
-body #rig button[aria-pressed=true]:not(.text){background:var(--ink);color:#ffe9b6;border-color:var(--brass)}
-#rig button:disabled{opacity:.8}
-#beastShelf>div{display:flex;gap:8px;margin-bottom:6px}
-#beastShelf select{width:74px;margin:0}
-#beastShelf button{flex:1;display:flex;align-items:center;justify-content:space-between;padding-inline:12px}
-#beastShelf button[aria-pressed=true] small{color:#eadfca}
-#rig .two,#rig .stats{margin-block:10px}
-#rig .grid.two button,#takeExam button,#ranked button{padding-inline:5px}
-#rigModes{scroll-margin-top:12px}
-#kitNote,#examRules{color:var(--brass);font-size:14px;margin-top:8px}
-.kitCard{padding:15px 0;border-top:1px solid var(--line)}
-.kitCard .badge{flex-shrink:0;min-width:fit-content}
-.kitScore{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:12px;margin:10px 0;background:var(--wash);font-size:14px}
-.kitScore b{color:var(--leaf);font-size:17px}
-.kitScore span:first-of-type{color:var(--brass);margin-right:auto}
-#takeExam .check7{display:flex;align-items:center;gap:10px;margin:14px 0;line-height:1.5}
-#takeExam input[type=checkbox]{width:21px;height:21px;flex:none;accent-color:var(--leaf);margin:0}
-#freeResults .grid,#takeExam label{margin-top:12px}
-@media(max-width:360px){[data-page] #app>.segments:first-child button{font-size:14px}.kitScore{gap:5px;padding-inline:6px;font-size:13px}}
+/* P43 · 配装。列表随页面滚动，选项按需展开。 */
+#kitView{overflow-wrap:anywhere}
+#kitView .card{padding-top:10px}
+#kitView :is(button,input,select):not([type=checkbox]){min-height:44px}
+#kitView :is(label,small,.hint){font-size:13px;color:var(--soft)}
+#kitView :is(.text,select){font-size:14px}
+#kitView .hint{margin:6px 0 12px;line-height:1.65}
+#rigModes{gap:8px;flex-wrap:wrap;scroll-margin-top:14px;padding-bottom:6px}
+#rigModes h2{margin-right:1px}
+#rigModes button{padding:6px 8px;color:var(--leaf)}
+#rigModes .badge{margin-right:auto}
+#rig details{margin:0;border-top:1px solid var(--line);scroll-margin-top:10px}
+#rig details[open]{padding-bottom:14px}
+#rig summary,.kitLink{display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 3px;list-style:none;color:inherit;line-height:1.4}
+#rig summary::-webkit-details-marker{display:none}
+#rig summary:after,.kitLink:after{content:"";flex:none;width:8px;height:8px;transform:rotate(45deg);border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);margin:0 5px 4px auto}
+#rig [open]>summary:after{transform:rotate(225deg);margin-bottom:-5px;border-color:var(--leaf)}
+.kitMark{width:38px;height:38px;border-radius:12px;background:var(--wash);color:var(--leaf);display:grid;place-items:center;flex:none}
+.kitCaption{min-width:0;font-size:15px}
+.kitCaption small{margin-top:2px}
+#rig :is(input,select){padding:8px}
+#rig .grid.two{margin:10px 0}
+#rig .kitNumbers{border-block-start:1px solid var(--line);margin:0 0 14px;padding-top:12px;gap:12px}
+.kitNumbers input{font-weight:650;text-align:center}
+#rig .kitActions{grid-template-columns:2fr 3fr;margin-top:8px}
+#rig .kitActions button{padding:10px 5px;min-height:48px}
+#kitNote:not(:empty),#examRules{color:var(--brass);font-size:14px;margin-top:10px}
+#rig .kitMore{border-top:1px solid var(--line);padding-top:8px;margin:20px 0 6px}
+#rig .kitMore button{padding-inline:8px}
+#rig :is(#limPanelBox,#limStockBox)>label{min-height:44px}
+#rig fieldset:disabled{display:none}
+#rig input[readonly]{background:var(--wash);color:var(--soft)}
+#rig :is(.kitStats,.kitWeights){display:grid;gap:6px;align-items:center;text-align:center;font-size:14px}
+.kitStats{grid-template-columns:2.4em repeat(3,minmax(0,1fr))}
+.kitWeights{grid-template-columns:.7fr 1.2fr 1fr}
+#rig :is(.kitStats,.kitWeights) :is(input,button){text-align:center;margin:0;padding:6px 2px}
+#rig button[aria-pressed=true]{background:var(--wash);color:var(--leaf);border-color:var(--leaf);box-shadow:inset 0 0 0 .5px var(--leaf)}
+#rig .kitFind{display:flex;align-items:center;gap:8px}
+#rig .kitFind input{margin:0;flex:1}
+#rig .kitFind input::placeholder{color:var(--soft);opacity:1}
+#rig .kitFind button{font-size:14px;padding-inline:10px}
+.kitTypes{display:flex;gap:3px;flex-wrap:wrap;margin:8px 0}
+#rig .kitTypes button{flex:1;white-space:nowrap;min-width:max-content;background:none;padding:5px 7px;color:var(--soft);font-size:14px;border-radius:10px;border:1px solid transparent}
+#rig .kitTypes button[aria-pressed=true]{background:var(--wash);color:var(--leaf);box-shadow:none;border-color:transparent}
+#jobShelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(127px,100%),1fr));gap:7px}
+#jobShelf button,#beastShelf button{display:flex;gap:6px;padding:8px;text-align:left;align-items:center;line-height:1.38;font-size:15px}
+#rig :is(#jobShelf,#beastShelf) button:disabled{opacity:1;border:1px solid var(--accent);box-shadow:none;color:var(--brass)}
+#rig :is(#jobShelf,#beastShelf) button[aria-pressed=true]:after{content:"✓";margin-left:auto;flex:none;font-size:16px}
+#beastShelf>div{display:flex;align-items:center;gap:7px;margin:7px 0}
+#beastShelf select{width:7em;margin:0}
+#beastShelf button{flex:1;padding-inline:12px}
+#beastShelf small,#jobShelf small{font-weight:400}
+.kitFoot{display:flex;align-items:center;gap:10px;margin-top:10px}
+.kitFoot .secondary{flex:1}
+#rig .kitEmpty{padding:10px;text-align:center;background:var(--wash);border-radius:10px}
+#rig .accessItem{margin:0;padding:5px 0}
+#rig .accessItem small{padding:2px 0 5px 30px}
+#rig #accessLocked small{padding-block:10px}
+#rig .check7,#takeExam .check7{display:flex;align-items:center;gap:9px;font-size:14px;min-height:44px}
+#rig .check7 input,#takeExam input[type=checkbox]{width:21px;height:21px;flex:none;accent-color:var(--leaf);margin:0}
+#rig .check7:has([data-confirmed]){font-size:15px;font-weight:600;color:inherit}
+#rig .check7:has(:checked){color:var(--leaf)}
+#takeExam .kitLink{width:100%;text-align:left;background:var(--wash);border:0;margin-bottom:6px;padding:10px 12px;font-size:14px}
+#takeExam .kitLink small{margin-top:3px;font-weight:400}
+#takeExam .kitLink:after{transform:rotate(-45deg);margin-bottom:0}
+#takeExam>label{display:block;margin-top:14px}
+#takeExam .check7{margin-top:10px}
+#takeExam #review7{margin-top:10px}
+#takeExam #receipt:not(:empty){margin-top:12px}
+#takeExam #receipt button{padding-inline:4px}
+.kitContext{padding:10px 12px;background:var(--wash);border-radius:12px;font-size:14px}
+.kitContext .badge,.kitName .badge{flex:none}
+#freeResults .grid{margin:12px 0}
+.kitCard{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px}
+.kitCard:first-of-type{border-color:var(--accent);background:linear-gradient(120deg,#d1a3490d,transparent 70%)}
+.kitName,.kitScore,.kitGain{display:flex;align-items:center;gap:8px;line-height:1.45}
+.kitName b{font-size:16px;margin-right:auto}
+.kitScore{flex-wrap:wrap;margin:10px 0;padding:8px 10px;background:var(--wash);border-radius:10px;font-size:13px}
+.kitScore b{color:var(--leaf);font-size:18px}
+.kitScore strong{color:var(--brass);margin-right:auto}
+.kitGain{flex-wrap:wrap;gap:5px 10px;font-size:14px}
+.kitGain span{white-space:nowrap}
+.kitCard details{margin-top:5px}
+.kitCard summary{min-height:44px;padding:10px 0;font-size:14px;color:var(--leaf)}
+.kitCard button.cta{margin-top:0;padding-block:10px}
+.kitTable{width:100%;border-collapse:collapse;font-size:13px;text-align:center;margin-bottom:10px}
+.kitTable :is(td,th){padding:7px 0;border-bottom:1px solid var(--line)}
+.kitTable thead{background:var(--wash)}
+@media(max-width:365px){
+ #kitView .card{padding-inline:11px}
+ #kitView #rigModes{gap:4px}
+ #rigModes button{padding-inline:4px}
+ #rig summary{gap:8px}
+ #jobShelf{grid-template-columns:1fr 1fr}
+ #jobShelf button{padding-inline:5px;gap:4px;font-size:14px}
+ #rig .kitTypes button{padding-inline:4px;font-size:13px}
+ .kitCard{padding:9px}
+ .kitScore{gap:6px}
+}
 
 #app>.segments:first-child:has(button:nth-child(5)) button:nth-child(3){flex:1.65}
 #training .two{margin:10px 0}
@@ -454,7 +531,6 @@ nav button.active:after{background:var(--accent);width:30px;left:calc(50% - 15px
 #syncRows{display:block;width:100%;padding:10px;background:var(--wash);color:inherit;border:1px solid var(--line);border-radius:10px;font:16px monospace}
 #syncForm label,#syncMatches p,.coach,.accessItem{margin:10px 0}
 .accessItem,#accessLocked small{display:block;padding:7px 2px;border-bottom:1px solid var(--line)}
-#accessJobs,#accessLocked{max-height:38vh;overflow-y:auto}
 .coach{background:var(--wash);padding:11px;border-radius:11px}
 .coach small{background:var(--paper);padding:5px;border-radius:6px}
 
