@@ -5,7 +5,7 @@
 **《火焰纹章：万紫千红》随机成长 · 本地种子反解、手动与自动规划、全队培养与可选 AI 规划**
 *Android growth planner for Fire Emblem: Fortune's Weave. Offline by default, with a separate AI edition.*
 
-[![Version](https://img.shields.io/badge/Version-v1.26.0-166653?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/Version-v1.26.1-166653?style=flat-square)](#)
 [![Code License: MIT](https://img.shields.io/badge/Code%20License-MIT-166653?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B%20(ARM64%20%2F%20x86__64)-15353a?style=flat-square)](#)
 [![Tech](https://img.shields.io/badge/.NET%2010-MAUI%20%2B%20LLVM%20AOT%20%2B%20SQLite-512BD4?style=flat-square)](#)
@@ -35,6 +35,10 @@
 | --- | --- |
 | [EmblemGrowth-1.23.1-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-universal.apk) | **推荐离线版**。无需联网，可在手机上计算成长和培养路线。 |
 | [EmblemGrowth-1.23.1-ai-universal.apk](https://github.com/qq947075078/EmblemGrowth/releases/download/v1.23.1/EmblemGrowth-1.23.1-ai-universal.apk) | **可选 AI 版**。支持用自然语言规划和追问，需自行配置兼容服务，发送请求可能产生费用。 |
+
+## v1.26.1 · P51 弹窗滚动修复（本地版）
+
+滑到弹窗顶部或底部时，背景页保持原位。二次确认、查看截图等多层操作会在关闭最后一层后恢复页面滚动。详见 [P51 开发与验收](docs/开发与验收_P51.md)。
 
 ## v1.26.0 · P44–P50 日常操作与路线决策（本地版）
 

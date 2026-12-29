@@ -823,6 +823,12 @@ body.night button.tsPill.ok{background:#1b4238;color:#9ef0ce;border-color:var(--
  .jobTier{padding:2px 4px}
 }
 
+/* Contain the dialog's own scroll. Short dialogs and their backdrops also need a locked viewport.
+   Keep the fallback separate so an unsupported :has() cannot invalidate it. */
+html:has(> body > dialog[open]){overflow:hidden;overscroll-behavior:none}
+html.modalOpen{overflow:hidden;overscroll-behavior:none}
+dialog[open]{overscroll-behavior:contain}
+
 /* Keep navigation out of the typing area while the IME is visible. */
 .ime nav,.ime .dock{visibility:hidden}
 .ime #apply,.ime .atlasFoot{position:static}

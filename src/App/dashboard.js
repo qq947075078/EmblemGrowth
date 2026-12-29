@@ -1,4 +1,12 @@
 'use strict';
+// Older WebViews without :has(). Check the remaining dialogs after nested closes and OCR removal.
+if(!CSS.supports('selector(:has(*))')){
+ const syncDialogs=()=>document.documentElement.classList.toggle('modalOpen',!!document.querySelector('body > dialog[open]'));
+ new MutationObserver(syncDialogs).observe(document.body,{subtree:true,attributeFilter:['open']});
+ new MutationObserver(syncDialogs).observe(document.body,{childList:true});
+ syncDialogs()
+}
+
 // WebView may resize either the layout or just the visual viewport.
 (()=>{
  const root=document.documentElement, vv=window.visualViewport;

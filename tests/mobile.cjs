@@ -128,7 +128,7 @@ const run=async()=>{
   await page.waitForSelector('#nextButton');
   assert.deepEqual(await page.locator('#nav button').allTextContents(),['首页','队伍','记录','凹点','更多']);
   assert.match(await page.innerText('#next'),/反解成长种子/);
-  for(const [name,file] of Object.entries({workshop:'p47',team:'p49',capture:'p46',home:'p45'})){
+  for(const [name,file] of Object.entries({workshop:'p47',team:'p49',capture:'p46',home:'p45',scroll:'p51'})){
    if(process.argv.includes('--ux-'+name)){
     await require('./'+file+'.cjs')({page,assert,check,click,db});
     assert.deepEqual(errors,[]);
